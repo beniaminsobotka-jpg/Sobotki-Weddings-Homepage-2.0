@@ -180,22 +180,26 @@ const ProgressiveThumbnail = ({
   alt,
   eager,
   selected,
+  rowLayout,
 }: {
   photo: GalleryPhoto;
   alt: string;
   eager: boolean;
   selected: boolean;
+  rowLayout: boolean;
 }) => {
   const [thumbnailLoaded, setThumbnailLoaded] = useState(false);
 
   return (
-    <span className="relative block w-full overflow-hidden bg-black/[0.06]">
+    <span className={`relative block w-full overflow-hidden bg-black/[0.06] ${rowLayout ? 'aspect-[4/3]' : ''}`}>
       <img
         src={photo.previewUrl || photo.thumbnailUrl}
         alt={alt}
         loading={eager ? 'eager' : 'lazy'}
         decoding="async"
-        className={`h-auto w-full transition-transform duration-300 ease-out group-hover:scale-[1.01] ${
+        className={`w-full transition-transform duration-300 ease-out group-hover:scale-[1.01] ${
+          rowLayout ? 'h-full object-cover' : 'h-auto'
+        } ${
           selected ? 'opacity-75' : 'opacity-100 group-hover:opacity-90'
         }`}
       />
@@ -289,7 +293,7 @@ export const GalleryPage: React.FC = () => {
   const [pinBusy, setPinBusy] = useState(false);
   const [pinError, setPinError] = useState('');
   const [activeSegmentKey, setActiveSegmentKey] = useState('all');
-  const [coverLoaded, setCoverLoaded] = useState(false);
+  const [loadedCoverUrl, setLoadedCoverUrl] = useState('');
   const [coverFocus, setCoverFocus] = useState(DEFAULT_COVER_FOCUS);
   const [lightboxHeartBurst, setLightboxHeartBurst] = useState(0);
   const touchStartX = useRef<number | null>(null);
@@ -543,10 +547,6 @@ export const GalleryPage: React.FC = () => {
     showFavoritesOnly,
     visiblePhotos.length,
   ]);
-
-  useEffect(() => {
-    setCoverLoaded(false);
-  }, [displayedGallery?.coverUrl, slug]);
 
   useEffect(() => {
     setCoverFocus(DEFAULT_COVER_FOCUS);
@@ -1077,9 +1077,10 @@ export const GalleryPage: React.FC = () => {
             <img
               src={displayedGallery.coverUrl}
               alt=""
-              onLoad={() => setCoverLoaded(true)}
+              onLoad={(event) => setLoadedCoverUrl(event.currentTarget.getAttribute('src') || '')}
+              fetchPriority="high"
               className={`pointer-events-none absolute inset-0 h-full w-full object-cover transition-[opacity,object-position] duration-500 ease-in-out ${
-                coverLoaded ? 'opacity-100' : 'opacity-0'
+                loadedCoverUrl === displayedGallery.coverUrl ? 'opacity-100' : 'opacity-0'
               }`}
               style={{ objectPosition: `${coverFocus.x}% ${coverFocus.y}%` }}
               aria-hidden="true"
@@ -1401,7 +1402,9 @@ export const GalleryPage: React.FC = () => {
                     </span>
                   </div>
                 )}
-                <div className="columns-2 gap-2 sm:columns-3 sm:gap-4 lg:columns-4">
+                <div className={isWeddingGallery
+                  ? 'grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4'
+                  : 'columns-2 gap-2 sm:columns-3 sm:gap-4 lg:columns-4'}>
               {group.photos.map(({ photo, index }) => {
               const isSelected = selectedPhotoIds.has(photo.id);
               const photoIndex = photos.findIndex((item) => item.id === photo.id);
@@ -1412,7 +1415,9 @@ export const GalleryPage: React.FC = () => {
                   initial={{ opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.45, delay: Math.min(index * 0.025, 0.35) }}
-                  className={`group relative mb-2 inline-block w-full break-inside-avoid overflow-hidden bg-black/[0.08] text-left align-top sm:mb-4 ${
+                  className={`group relative w-full overflow-hidden bg-black/[0.08] text-left ${
+                    isWeddingGallery ? '' : 'mb-2 inline-block break-inside-avoid align-top sm:mb-4'
+                  } ${
                     isSelected ? 'ring-4 ring-black ring-offset-2 ring-offset-[#f3f2ed]' : ''
                   }`}
                 >
@@ -1441,6 +1446,7 @@ export const GalleryPage: React.FC = () => {
                       alt={`Zdjęcie ${index + 1}`}
                       eager={index < 6}
                       selected={isSelected}
+                      rowLayout={isWeddingGallery}
                     />
                     {isSelectionMode && (
                       <span

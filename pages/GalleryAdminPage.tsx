@@ -3,6 +3,8 @@ import QRCode from 'qrcode';
 import { Link } from 'react-router-dom';
 import {
   Archive,
+  ArrowDown,
+  ArrowUp,
   Camera,
   Check,
   Copy,
@@ -27,6 +29,8 @@ import {
   X,
 } from 'lucide-react';
 import { sobotkiPortraitsLogoDataUrl } from '../assets/sobotkiPortraitsLogo';
+
+const PIN_SAVED_NOTICE = 'Ustawienia galerii zapisane. PIN jest ustawiony.';
 
 type GalleryRecord = {
   photosOnlySlug?: string;
@@ -99,6 +103,7 @@ type FormState = {
   slug: string;
   publicationConsent: 'granted' | 'denied' | '';
   segmentLabels: Record<string, string>;
+  segmentOrder?: string[];
   active: boolean;
 };
 
@@ -455,13 +460,10 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
     }
 
     const previousOverflow = document.body.style.overflow;
-    const lenis = (window as any).lenis;
     document.body.style.overflow = 'hidden';
-    lenis?.stop?.();
 
     return () => {
       document.body.style.overflow = previousOverflow;
-      lenis?.start?.();
     };
   }, [browserGallery, coverGallery, showForm]);
 
@@ -575,13 +577,23 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
     () => browserPhotos.filter((photo) => photo.favoriteCount > 0).length,
     [browserPhotos]
   );
-  const editedGallerySegments = useMemo(
-    () =>
-      form.originalSlug
-        ? data?.galleries.find((gallery) => gallery.slug === form.originalSlug)?.segments || []
-        : [],
-    [data?.galleries, form.originalSlug]
-  );
+  const editedGallery = data?.galleries.find((gallery) => gallery.slug === form.originalSlug);
+  const detectedSegments = editedGallery?.segments || [];
+  const segmentPositions = new Map(form.segmentOrder?.map((key, index) => [key, index]));
+  const editedGallerySegments = segmentPositions.size
+    ? [...detectedSegments].sort((first, second) =>
+        (segmentPositions.get(first.key) ?? segmentPositions.size) -
+        (segmentPositions.get(second.key) ?? segmentPositions.size)
+      )
+    : detectedSegments;
+
+  const moveSegment = (index: number, direction: -1 | 1) => {
+    const nextIndex = index + direction;
+    if (nextIndex < 0 || nextIndex >= editedGallerySegments.length) return;
+    const segmentOrder = editedGallerySegments.map((segment) => segment.key);
+    [segmentOrder[index], segmentOrder[nextIndex]] = [segmentOrder[nextIndex], segmentOrder[index]];
+    setForm((current) => ({ ...current, segmentOrder }));
+  };
 
   const openCreateForm = () => {
     suffixRef.current = createSuffix();
@@ -967,7 +979,9 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
 
       setData((await response.json()) as AdminData);
       setShowForm(false);
-      setNotice(form.originalSlug ? 'Zmiany zostały zapisane.' : 'Galeria jest gotowa.');
+      setNotice(form.selectionPin
+        ? PIN_SAVED_NOTICE
+        : form.originalSlug ? 'Zmiany zostały zapisane.' : 'Galeria jest gotowa.');
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Nie udało się zapisać galerii.');
     } finally {
@@ -1414,9 +1428,21 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
           </div>
         )}
         {notice && (
-          <div className="mt-5 flex items-center gap-2 rounded-xl border border-emerald-700/15 bg-emerald-700/[0.07] px-4 py-3 font-sans text-xs text-emerald-900" role="status">
+          <div
+            className={`flex items-center gap-2 rounded-xl border border-emerald-700/15 px-4 py-3 font-sans text-xs text-emerald-900 ${
+              notice === PIN_SAVED_NOTICE
+                ? 'fixed inset-x-4 bottom-4 z-[9999] bg-[#edf6ef] shadow-lg sm:left-auto sm:right-6'
+                : 'mt-5 bg-emerald-700/[0.07]'
+            }`}
+            role="status"
+          >
             <Check size={15} aria-hidden="true" />
             {notice}
+            {notice === PIN_SAVED_NOTICE && (
+              <button type="button" className="ml-auto p-2" onClick={() => setNotice('')} aria-label="Zamknij potwierdzenie">
+                <X size={14} aria-hidden="true" />
+              </button>
+            )}
           </div>
         )}
 
@@ -1623,6 +1649,12 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
                               <Image size={11} aria-hidden="true" />
                               {formatPhotoCount(gallery.photoCount)}
                             </span>
+                            {mode === 'weddings' && (
+                              <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-sans text-[8px] font-bold uppercase tracking-[0.13em] ${gallery.selectionPinConfigured ? 'bg-emerald-700/10 text-emerald-800' : 'bg-black/[0.055] text-black/55'}`}>
+                                <LockKeyhole size={11} aria-hidden="true" />
+                                {gallery.selectionPinConfigured ? 'PIN ustawiony' : 'Brak PIN-u'}
+                              </span>
+                            )}
                             <span
                               className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-sans text-[8px] font-bold uppercase tracking-[0.13em] ${
                                 gallery.publicationConsent === 'granted'
@@ -2296,8 +2328,8 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
 
       {showForm && (
         <div className="fixed inset-0 z-[10000] flex items-end justify-center bg-black/65 p-0 backdrop-blur-sm sm:items-center sm:p-5" role="dialog" aria-modal="true" aria-label={form.originalSlug ? 'Edytuj galerię' : 'Nowa galeria'}>
-          <div className="max-h-[95dvh] w-full max-w-xl overflow-y-auto rounded-t-3xl bg-[#f3f2ed] p-5 sm:rounded-3xl sm:p-7">
-            <div className="flex items-center justify-between gap-4">
+          <div className="flex max-h-[95dvh] min-h-0 w-full max-w-xl flex-col overflow-hidden rounded-t-3xl bg-[#f3f2ed] sm:rounded-3xl">
+            <div className="flex shrink-0 items-center justify-between gap-4 border-b border-black/10 px-5 py-4 sm:px-7">
               <div>
                 <p className="font-sans text-[9px] font-bold uppercase tracking-[0.22em] text-black/38">
                   {form.originalSlug ? 'Edycja' : 'Nowe wydarzenie'}
@@ -2316,7 +2348,12 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
               </button>
             </div>
 
-            <form onSubmit={saveGallery} className="mt-7 space-y-5">
+            <form
+              id="gallery-edit-form"
+              onSubmit={saveGallery}
+              data-lenis-prevent
+              className="min-h-0 flex-1 touch-pan-y space-y-5 overflow-y-auto overscroll-contain px-5 py-5 sm:px-7"
+            >
               <label className="block font-sans text-[9px] font-bold uppercase tracking-[0.18em] text-black/48">
                 Nazwa galerii
                 <input
@@ -2462,7 +2499,14 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
 
               {mode === 'weddings' && (
                 <label className="block rounded-2xl border border-black/10 bg-white/35 p-4 font-sans text-[9px] font-bold uppercase tracking-[0.18em] text-black/48">
-                  PIN pary młodej — wybór do druku
+                  <span className="flex flex-wrap items-center justify-between gap-2">
+                    <span>PIN pary młodej — wybór do druku</span>
+                    {editedGallery?.selectionPinConfigured && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-700/10 px-2.5 py-1.5 text-emerald-800">
+                        <Check size={12} aria-hidden="true" /> PIN ustawiony
+                      </span>
+                    )}
+                  </span>
                   <input
                     type="text"
                     inputMode="numeric"
@@ -2471,13 +2515,13 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
                     maxLength={6}
                     value={form.selectionPin}
                     onChange={(event) => setForm((current) => ({ ...current, selectionPin: event.target.value.replace(/\D/g, '') }))}
-                    placeholder="Wpisz 6 cyfr"
-                    className="mt-3 min-h-12 w-full rounded-xl border border-black/12 bg-white/60 px-4 font-sans text-base tracking-[0.3em] outline-none focus:border-black/40"
+                    placeholder={editedGallery?.selectionPinConfigured ? 'Wpisz nowy PIN, jeśli chcesz go zmienić' : 'Wpisz 6 cyfr'}
+                    className="mt-3 min-h-12 w-full rounded-xl border border-black/12 bg-white/60 px-4 font-sans text-base tracking-[0.3em] outline-none placeholder:text-xs placeholder:normal-case placeholder:tracking-normal focus:border-black/40"
                   />
                   <span className="mt-2 block text-[11px] font-normal normal-case leading-5 tracking-normal">
                     Przekaż PIN tylko parze. Po odblokowaniu oboje korzystają ze wspólnej listy zdjęć.
-                    {data?.galleries.find((gallery) => gallery.slug === form.originalSlug)?.selectionPinConfigured
-                      ? ' PIN jest już ustawiony. Puste pole zachowuje obecny kod; nowy kod wyloguje poprzednie sesje.'
+                    {editedGallery?.selectionPinConfigured
+                      ? ' Zostaw pole puste, aby zachować obecny PIN.'
                       : ' Ustaw PIN, aby uruchomić wybieranie zdjęć. Goście mogą oglądać i pobierać zdjęcia bez kodu.'}
                   </span>
                 </label>
@@ -2510,38 +2554,53 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
               {mode === 'weddings' && form.originalSlug && (
                 <fieldset className="rounded-2xl border border-black/10 bg-white/35 p-4">
                   <legend className="px-2 font-sans text-[9px] font-bold uppercase tracking-[0.18em] text-black/48">
-                    Nazwy segmentów galerii
+                    Kolejność i nazwy segmentów
                   </legend>
                   <p className="mb-4 font-sans text-[10px] leading-4 text-black/42">
-                    Segmenty są wykrywane automatycznie z nazw plików. Tutaj możesz zmienić
-                    nazwy widoczne dla klienta.
+                    Użyj strzałek, aby zmienić kolejność segmentów w galerii. Możesz też zmienić ich nazwy.
                   </p>
                   {editedGallerySegments.length > 0 ? (
                     <div className="space-y-3">
-                      {editedGallerySegments.map((segment) => (
-                        <label
-                          key={segment.key}
-                          className="grid gap-2 sm:grid-cols-[130px_1fr] sm:items-center"
-                        >
-                          <span className="font-sans text-[9px] font-bold uppercase tracking-[0.12em] text-black/45">
-                            {segment.photoCount} zdjęć
-                          </span>
-                          <input
-                            type="text"
-                            value={form.segmentLabels[segment.key] || segment.label}
-                            onChange={(event) =>
-                              setForm((current) => ({
-                                ...current,
-                                segmentLabels: {
-                                  ...current.segmentLabels,
-                                  [segment.key]: event.target.value,
-                                },
-                              }))
-                            }
-                            maxLength={60}
-                            className="min-h-[46px] w-full rounded-xl border border-black/12 bg-white/65 px-4 font-sans text-sm font-normal normal-case tracking-normal outline-none focus:border-black/40"
-                          />
-                        </label>
+                      {editedGallerySegments.map((segment, index) => (
+                        <div key={segment.key} className="flex items-end gap-2">
+                          <label className="min-w-0 flex-1">
+                            <span className="mb-1 block font-sans text-[9px] font-bold uppercase tracking-[0.12em] text-black/45">
+                              {index + 1}. {segment.label} · {segment.photoCount} zdjęć
+                            </span>
+                            <input
+                              type="text"
+                              value={form.segmentLabels[segment.key] ?? segment.label}
+                              onChange={(event) =>
+                                setForm((current) => ({
+                                  ...current,
+                                  segmentLabels: {
+                                    ...current.segmentLabels,
+                                    [segment.key]: event.target.value,
+                                  },
+                                }))
+                              }
+                              maxLength={60}
+                              className="min-h-[46px] w-full rounded-xl border border-black/12 bg-white/65 px-4 font-sans text-sm outline-none focus:border-black/40"
+                            />
+                          </label>
+                          {([-1, 1] as const).map((direction) => {
+                            const earlier = direction === -1;
+                            const label = `Przesuń ${segment.label} ${earlier ? 'wyżej' : 'niżej'}`;
+                            return (
+                              <button
+                                key={direction}
+                                type="button"
+                                onClick={() => moveSegment(index, direction)}
+                                disabled={earlier ? index === 0 : index === editedGallerySegments.length - 1}
+                                aria-label={label}
+                                title={label}
+                                className="inline-flex h-[46px] w-11 shrink-0 items-center justify-center rounded-xl border border-black/12 hover:bg-black/5 disabled:opacity-25"
+                              >
+                                {earlier ? <ArrowUp size={16} /> : <ArrowDown size={16} />}
+                              </button>
+                            );
+                          })}
+                        </div>
                       ))}
                     </div>
                   ) : (
@@ -2574,10 +2633,14 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
                 </span>
               </label>
 
+            </form>
+
+            <div className="shrink-0 space-y-2 border-t border-black/10 px-5 py-3 sm:px-7">
               {error && <p className="font-sans text-xs text-[#a62020]" role="alert">{error}</p>}
 
               <button
                 type="submit"
+                form="gallery-edit-form"
                 disabled={
                   isLoading ||
                   !form.title ||
@@ -2590,7 +2653,7 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
                 {isLoading && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
                 {form.originalSlug ? 'Zapisz zmiany' : 'Utwórz galerię i QR'}
               </button>
-            </form>
+            </div>
           </div>
         </div>
       )}

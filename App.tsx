@@ -129,7 +129,7 @@ const AppShell: React.FC<{
           >
             Przejdź do treści
           </a>
-          <main id="main-content" className="relative z-10">
+          <main id="main-content" className="relative z-10" data-lenis-prevent={isGalleryAdminRoute || undefined}>
             <Suspense fallback={<div className="min-h-screen" aria-hidden="true" />}>
               <Routes>
                 <Route path="/" element={<Home />} />

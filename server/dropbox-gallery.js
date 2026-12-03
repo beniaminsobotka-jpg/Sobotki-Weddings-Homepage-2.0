@@ -47,6 +47,11 @@ const normalizeSegmentLabels = (value) => {
   );
 };
 
+const normalizeSegmentOrder = (order) =>
+  Array.isArray(order)
+    ? [...new Set(order.filter((key) => typeof key === 'string').map(normalizeSegmentKey))]
+    : [];
+
 const SEGMENT_PATTERNS = [
   { pattern: /\b(mini[\s._-]*sesj|mini[\s._-]*plener)/i, key: 'mini-sesja', label: 'Mini Sesja' },
   { pattern: /\b(przygotowan|getting[\s._-]*ready)/i, key: 'przygotowania', label: 'Przygotowania' },
@@ -161,6 +166,7 @@ export const getGallerySegments = (photos, gallery) => {
 
   const segmentLabels = normalizeSegmentLabels(gallery?.segmentLabels);
   const segments = new Map();
+  const order = new Map(normalizeSegmentOrder(gallery?.segmentOrder).map((key, index) => [key, index]));
 
   photos.forEach((photo, index) => {
     const segment = getPhotoSegment(photo.name, segmentLabels);
@@ -181,6 +187,7 @@ export const getGallerySegments = (photos, gallery) => {
   return [...segments.values()]
     .sort(
       (first, second) =>
+        (order.get(first.key) ?? order.size) - (order.get(second.key) ?? order.size) ||
         Number(second.key === 'mini-sesja') - Number(first.key === 'mini-sesja') ||
         first.firstIndex - second.firstIndex
     )
@@ -264,7 +271,10 @@ export const resolveGallery = async (rawSlug) => {
       ...(registeredGallery.photosOnlySlug === slug ? { photosOnly: true } : {}),
       ...(registeredGallery.selectionPinHash && registeredGallery.photosOnlySlug !== slug ? { selectionPinHash: registeredGallery.selectionPinHash } : {}),
       ...(getGalleryKind(registeredGallery) === 'weddings'
-        ? { segmentLabels: normalizeSegmentLabels(registeredGallery.segmentLabels) }
+        ? {
+            segmentLabels: normalizeSegmentLabels(registeredGallery.segmentLabels),
+            segmentOrder: normalizeSegmentOrder(registeredGallery.segmentOrder),
+          }
         : {}),
       kind: getGalleryKind(registeredGallery),
     };
@@ -300,7 +310,10 @@ export const resolveGallery = async (rawSlug) => {
         : {}),
       coverPhoto: String(event.coverPhoto || '').trim(),
       ...(getGalleryKind(event) === 'weddings'
-        ? { segmentLabels: normalizeSegmentLabels(event.segmentLabels) }
+        ? {
+            segmentLabels: normalizeSegmentLabels(event.segmentLabels),
+            segmentOrder: normalizeSegmentOrder(event.segmentOrder),
+          }
         : {}),
       kind: getGalleryKind(event),
     };
@@ -484,6 +497,7 @@ const normalizeRegistry = (payload) => {
         kind: getGalleryKind({ ...gallery, folder }),
         coverPhoto: String(gallery.coverPhoto || '').trim(),
         segmentLabels: normalizeSegmentLabels(gallery.segmentLabels),
+        segmentOrder: normalizeSegmentOrder(gallery.segmentOrder),
         selectionPinHash: String(gallery.selectionPinHash || ''),
         videos: normalizeGalleryVideos(gallery.videos),
         videosPublic: gallery.videosPublic === true,
@@ -902,7 +916,7 @@ const listPhotosInFolder = async (folder, gallery) => {
 
   const isWeddingGallery = getGalleryKind(gallery) === 'weddings';
 
-  return entries
+  const photos = entries
     .filter(
       (entry) =>
         entry?.['.tag'] === 'file' &&
@@ -910,19 +924,10 @@ const listPhotosInFolder = async (folder, gallery) => {
     )
     .sort((first, second) => {
       if (isWeddingGallery) {
-        const firstSegment = getPhotoSegment(first.name, gallery?.segmentLabels);
-        const secondSegment = getPhotoSegment(second.name, gallery?.segmentLabels);
-        const miniSessionOrder =
-          Number(secondSegment.key === 'mini-sesja') -
-          Number(firstSegment.key === 'mini-sesja');
-
-        return (
-          miniSessionOrder ||
-          first.name.localeCompare(second.name, 'pl', {
-            numeric: true,
-            sensitivity: 'base',
-          })
-        );
+        return first.name.localeCompare(second.name, 'pl', {
+          numeric: true,
+          sensitivity: 'base',
+        });
       }
 
       return (
@@ -937,6 +942,16 @@ const listPhotosInFolder = async (folder, gallery) => {
       modifiedAt: entry.client_modified || entry.server_modified,
       size: entry.size,
     }));
+
+  if (!isWeddingGallery) return photos;
+
+  const photosBySegment = new Map();
+  for (const photo of photos) {
+    const { key } = getPhotoSegment(photo.name, gallery.segmentLabels);
+    if (!photosBySegment.has(key)) photosBySegment.set(key, []);
+    photosBySegment.get(key).push(photo);
+  }
+  return getGallerySegments(photos, gallery).flatMap(({ key }) => photosBySegment.get(key));
 };
 
 export const listGalleryPhotos = async (gallery) =>

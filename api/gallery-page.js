@@ -107,7 +107,7 @@ export default async function handler(request, response) {
       v: imageVersion,
     }).toString()}`;
     const coverUrl = selectedCoverPhoto
-      ? `${PUBLIC_ORIGIN}/api/gallery-photo?${new URLSearchParams({
+      ? `/api/gallery-photo?${new URLSearchParams({
           slug: gallery.slug,
           name: selectedCoverPhoto.name,
           rev: selectedCoverPhoto.rev,
@@ -115,7 +115,7 @@ export default async function handler(request, response) {
         }).toString()}`
       : '';
     const coverPreviewUrl = selectedCoverPhoto
-      ? `${PUBLIC_ORIGIN}/api/gallery-photo?${new URLSearchParams({
+      ? `/api/gallery-photo?${new URLSearchParams({
           slug: gallery.slug,
           name: selectedCoverPhoto.name,
           rev: selectedCoverPhoto.rev,
@@ -154,7 +154,7 @@ export default async function handler(request, response) {
       coverUrl,
       segments: getGallerySegments(photos, gallery),
     });
-    html = injectImagePreload(html, coverPreviewUrl || coverUrl);
+    html = injectImagePreload(html, coverUrl);
   } catch (error) {
     // A crawler must not cache the home page's metadata for a gallery when
     // Dropbox is temporarily unavailable. Let it retry instead.

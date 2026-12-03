@@ -478,6 +478,9 @@ export default async function handler(request, response) {
           : existingIndex >= 0
             ? registry.galleries[existingIndex].segmentLabels || {}
             : {},
+      segmentOrder: Array.isArray(body.gallery?.segmentOrder)
+        ? body.gallery.segmentOrder
+        : registry.galleries[existingIndex]?.segmentOrder || [],
       publicationConsent,
       active: body.gallery?.active !== false,
       createdAt: existingIndex >= 0 ? registry.galleries[existingIndex].createdAt : now,
