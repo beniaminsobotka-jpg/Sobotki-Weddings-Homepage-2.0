@@ -175,31 +175,34 @@ const GalleryBrand = ({
   </Link>
 );
 
+const getWeddingColumnCount = () => {
+  if (typeof window === 'undefined') return 2;
+  if (window.matchMedia('(min-width: 1024px)').matches) return 4;
+  if (window.matchMedia('(min-width: 640px)').matches) return 3;
+  return 2;
+};
+
 const ProgressiveThumbnail = ({
   photo,
   alt,
   eager,
   selected,
-  rowLayout,
 }: {
   photo: GalleryPhoto;
   alt: string;
   eager: boolean;
   selected: boolean;
-  rowLayout: boolean;
 }) => {
   const [thumbnailLoaded, setThumbnailLoaded] = useState(false);
 
   return (
-    <span className={`relative block w-full overflow-hidden bg-black/[0.06] ${rowLayout ? 'aspect-[4/3]' : ''}`}>
+    <span className="relative block w-full overflow-hidden bg-black/[0.06]">
       <img
         src={photo.previewUrl || photo.thumbnailUrl}
         alt={alt}
         loading={eager ? 'eager' : 'lazy'}
         decoding="async"
-        className={`w-full transition-transform duration-300 ease-out group-hover:scale-[1.01] ${
-          rowLayout ? 'h-full object-cover' : 'h-auto'
-        } ${
+        className={`block h-auto w-full ${
           selected ? 'opacity-75' : 'opacity-100 group-hover:opacity-90'
         }`}
       />
@@ -209,7 +212,7 @@ const ProgressiveThumbnail = ({
         loading={eager ? 'eager' : 'lazy'}
         decoding="async"
         onLoad={() => setThumbnailLoaded(true)}
-        className={`pointer-events-none absolute inset-0 h-full w-full object-cover transition-opacity duration-150 ease-out ${
+        className={`pointer-events-none absolute inset-0 h-full w-full object-contain transition-opacity duration-150 ease-out ${
           thumbnailLoaded ? 'opacity-100' : 'opacity-0'
         } ${selected ? '!opacity-75' : 'group-hover:opacity-90'}`}
         aria-hidden="true"
@@ -295,6 +298,7 @@ export const GalleryPage: React.FC = () => {
   const [activeSegmentKey, setActiveSegmentKey] = useState('all');
   const [loadedCoverUrl, setLoadedCoverUrl] = useState('');
   const [coverFocus, setCoverFocus] = useState(DEFAULT_COVER_FOCUS);
+  const [weddingColumnCount, setWeddingColumnCount] = useState(getWeddingColumnCount);
   const [lightboxHeartBurst, setLightboxHeartBurst] = useState(0);
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
@@ -435,6 +439,14 @@ export const GalleryPage: React.FC = () => {
   const photos = data?.photos || [];
   const displayedGallery = data?.gallery || bootstrapGallery;
   const isWeddingGallery = displayedGallery?.kind === 'weddings';
+  useEffect(() => {
+    if (!isWeddingGallery) return;
+    const updateColumnCount = () => setWeddingColumnCount(getWeddingColumnCount());
+    updateColumnCount();
+    window.addEventListener('resize', updateColumnCount);
+    return () => window.removeEventListener('resize', updateColumnCount);
+  }, [isWeddingGallery]);
+
   const supportsPrintSelection = isWeddingGallery && !displayedGallery?.photosOnly;
   const canFavorite = supportsPrintSelection && coupleUnlocked;
   const gallerySegments = displayedGallery?.segments || [];
@@ -1387,144 +1399,161 @@ export const GalleryPage: React.FC = () => {
 
         {photos.length > 0 && displayedPhotos.length > 0 && (
           <div className="space-y-12 sm:space-y-16">
-            {displayedPhotoGroups.map((group) => (
-              <section key={group.key} aria-labelledby={`segment-${group.key}`}>
-                {isWeddingGallery && (
-                  <div className="mb-5 flex items-end justify-between gap-4 border-b border-black/10 pb-3 sm:mb-7">
-                    <h2
-                      id={`segment-${group.key}`}
-                      className="font-serif text-2xl font-black uppercase tracking-[-0.04em] sm:text-3xl"
-                    >
-                      {group.label}
-                    </h2>
-                    <span className="pb-1 font-sans text-[9px] font-bold uppercase tracking-[0.16em] text-black/35">
-                      {group.photoCount} zdjęć
-                    </span>
-                  </div>
-                )}
-                <div className={isWeddingGallery
-                  ? 'grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4'
-                  : 'columns-2 gap-2 sm:columns-3 sm:gap-4 lg:columns-4'}>
-              {group.photos.map(({ photo, index }) => {
-              const isSelected = selectedPhotoIds.has(photo.id);
-              const photoIndex = photos.findIndex((item) => item.id === photo.id);
+            {displayedPhotoGroups.map((group) => {
+              const tiles = group.photos.map(({ photo, index }) => {
+                const isSelected = selectedPhotoIds.has(photo.id);
+                const photoIndex = photos.findIndex((item) => item.id === photo.id);
 
-              return (
-                <motion.div
-                  key={photo.id}
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.45, delay: Math.min(index * 0.025, 0.35) }}
-                  className={`group relative w-full overflow-hidden bg-black/[0.08] text-left ${
-                    isWeddingGallery ? '' : 'mb-2 inline-block break-inside-avoid align-top sm:mb-4'
-                  } ${
-                    isSelected ? 'ring-4 ring-black ring-offset-2 ring-offset-[#f3f2ed]' : ''
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (isSelectionMode) {
-                        togglePhotoSelection(photo.id);
-                      } else {
-                        preloadLargePhoto(photo);
-                        setSelectedIndex(photoIndex);
-                      }
-                    }}
-                    onPointerEnter={() => preloadLargePhoto(photo)}
-                    onFocus={() => preloadLargePhoto(photo)}
-                    className="block w-full text-left"
-                    aria-label={
-                      isSelectionMode
-                        ? `${isSelected ? 'Odznacz' : 'Zaznacz'} zdjęcie ${index + 1}`
-                        : `Otwórz zdjęcie ${index + 1} z ${displayedPhotos.length}`
-                    }
-                    aria-pressed={isSelectionMode ? isSelected : undefined}
+                return (
+                  <motion.div
+                    key={photo.id}
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.45, delay: Math.min(index * 0.025, 0.35) }}
+                    className={`group relative w-full overflow-hidden bg-black/[0.08] text-left ${
+                      isWeddingGallery ? '' : 'mb-2 inline-block break-inside-avoid align-top sm:mb-4'
+                    } ${
+                      isSelected ? 'ring-4 ring-black ring-offset-2 ring-offset-[#f3f2ed]' : ''
+                    }`}
                   >
-                    <ProgressiveThumbnail
-                      photo={photo}
-                      alt={`Zdjęcie ${index + 1}`}
-                      eager={index < 6}
-                      selected={isSelected}
-                      rowLayout={isWeddingGallery}
-                    />
-                    {isSelectionMode && (
-                      <span
-                        className={`pointer-events-none absolute right-3 top-3 inline-flex h-9 w-9 items-center justify-center rounded-full border-2 shadow-sm transition-colors ${
-                          isSelected
-                            ? 'border-black bg-black text-white'
-                            : 'border-white bg-black/25 text-transparent backdrop-blur-sm'
-                        }`}
-                        aria-hidden="true"
-                      >
-                        <Check size={18} strokeWidth={3} />
-                      </span>
-                    )}
-                    <span className="pointer-events-none absolute inset-x-0 bottom-0 hidden bg-gradient-to-t from-black/60 to-transparent px-4 pb-3 pt-10 font-sans text-[9px] font-bold uppercase tracking-[0.18em] text-white opacity-0 transition-opacity group-hover:opacity-100 sm:block">
-                      {isSelectionMode
-                        ? isSelected
-                          ? 'Odznacz zdjęcie'
-                          : 'Zaznacz zdjęcie'
-                        : 'Zobacz zdjęcie'}
-                    </span>
-                  </button>
-                  {!isSelectionMode && canFavorite && (
                     <button
                       type="button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        void toggleFavorite(photo);
-                      }}
-                      disabled={pendingFavoritePhotos.has(photo.name)}
-                      className={`absolute left-2 top-2 z-20 inline-flex h-7 min-w-7 items-center justify-center gap-1 rounded-full px-2 shadow-md backdrop-blur-md transition-all hover:scale-105 disabled:cursor-wait disabled:opacity-55 sm:left-3 sm:top-3 sm:h-8 sm:min-w-8 sm:px-2.5 ${
-                        favoritePhotoNames.has(photo.name)
-                          ? 'bg-black/65 text-white/85 hover:bg-black/80'
-                          : 'bg-white/65 text-black/70 hover:bg-white/80'
-                      }`}
-                      aria-label={
-                        favoritePhotoNames.has(photo.name)
-                          ? 'Usuń zdjęcie z wybranych do druku'
-                          : 'Wybierz zdjęcie do druku'
-                      }
-                      aria-pressed={favoritePhotoNames.has(photo.name)}
-                    >
-                      <motion.span
-                        animate={
-                          pendingFavoritePhotos.has(photo.name)
-                            ? { scale: [1, 1.2, 0.96, 1] }
-                            : { scale: 1 }
+                      onClick={() => {
+                        if (isSelectionMode) {
+                          togglePhotoSelection(photo.id);
+                        } else {
+                          preloadLargePhoto(photo);
+                          setSelectedIndex(photoIndex);
                         }
-                        transition={{ duration: 0.18 }}
-                        className="inline-flex"
-                      >
-                        <Heart
-                          size={12}
-                          fill={favoritePhotoNames.has(photo.name) ? 'currentColor' : 'none'}
+                      }}
+                      onPointerEnter={() => preloadLargePhoto(photo)}
+                      onFocus={() => preloadLargePhoto(photo)}
+                      className="block w-full text-left"
+                      aria-label={
+                        isSelectionMode
+                          ? `${isSelected ? 'Odznacz' : 'Zaznacz'} zdjęcie ${index + 1}`
+                          : `Otwórz zdjęcie ${index + 1} z ${displayedPhotos.length}`
+                      }
+                      aria-pressed={isSelectionMode ? isSelected : undefined}
+                    >
+                      <ProgressiveThumbnail
+                        photo={photo}
+                        alt={`Zdjęcie ${index + 1}`}
+                        eager={index < 6}
+                        selected={isSelected}
+                      />
+                      {isSelectionMode && (
+                        <span
+                          className={`pointer-events-none absolute right-3 top-3 inline-flex h-9 w-9 items-center justify-center rounded-full border-2 shadow-sm transition-colors ${
+                            isSelected
+                              ? 'border-black bg-black text-white'
+                              : 'border-white bg-black/25 text-transparent backdrop-blur-sm'
+                          }`}
                           aria-hidden="true"
-                        />
-                      </motion.span>
-                      <AnimatePresence mode="popLayout" initial={false}>
-                        {(favoriteCounts[photo.name] || 0) > 0 && (
-                          <motion.span
-                            key={`${photo.name}-${favoriteCounts[photo.name]}`}
-                            initial={{ opacity: 0, y: 7, scale: 0.65 }}
-                            animate={{ opacity: 1, y: 0, scale: 1 }}
-                            exit={{ opacity: 0, y: -7, scale: 0.65 }}
-                            transition={{ type: 'spring', stiffness: 700, damping: 30 }}
-                            className="font-sans text-[8px] font-bold tabular-nums sm:text-[9px]"
-                          >
-                            {favoriteCounts[photo.name]}
-                          </motion.span>
-                        )}
-                      </AnimatePresence>
+                        >
+                          <Check size={18} strokeWidth={3} />
+                        </span>
+                      )}
+                      <span className="pointer-events-none absolute inset-x-0 bottom-0 hidden bg-gradient-to-t from-black/60 to-transparent px-4 pb-3 pt-10 font-sans text-[9px] font-bold uppercase tracking-[0.18em] text-white opacity-0 transition-opacity group-hover:opacity-100 sm:block">
+                        {isSelectionMode
+                          ? isSelected
+                            ? 'Odznacz zdjęcie'
+                            : 'Zaznacz zdjęcie'
+                          : 'Zobacz zdjęcie'}
+                      </span>
                     </button>
+                    {!isSelectionMode && canFavorite && (
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void toggleFavorite(photo);
+                        }}
+                        disabled={pendingFavoritePhotos.has(photo.name)}
+                        className={`absolute left-2 top-2 z-20 inline-flex h-7 min-w-7 items-center justify-center gap-1 rounded-full px-2 shadow-md backdrop-blur-md transition-all hover:scale-105 disabled:cursor-wait disabled:opacity-55 sm:left-3 sm:top-3 sm:h-8 sm:min-w-8 sm:px-2.5 ${
+                          favoritePhotoNames.has(photo.name)
+                            ? 'bg-black/65 text-white/85 hover:bg-black/80'
+                            : 'bg-white/65 text-black/70 hover:bg-white/80'
+                        }`}
+                        aria-label={
+                          favoritePhotoNames.has(photo.name)
+                            ? 'Usuń zdjęcie z wybranych do druku'
+                            : 'Wybierz zdjęcie do druku'
+                        }
+                        aria-pressed={favoritePhotoNames.has(photo.name)}
+                      >
+                        <motion.span
+                          animate={
+                            pendingFavoritePhotos.has(photo.name)
+                              ? { scale: [1, 1.2, 0.96, 1] }
+                              : { scale: 1 }
+                          }
+                          transition={{ duration: 0.18 }}
+                          className="inline-flex"
+                        >
+                          <Heart
+                            size={12}
+                            fill={favoritePhotoNames.has(photo.name) ? 'currentColor' : 'none'}
+                            aria-hidden="true"
+                          />
+                        </motion.span>
+                        <AnimatePresence mode="popLayout" initial={false}>
+                          {(favoriteCounts[photo.name] || 0) > 0 && (
+                            <motion.span
+                              key={`${photo.name}-${favoriteCounts[photo.name]}`}
+                              initial={{ opacity: 0, y: 7, scale: 0.65 }}
+                              animate={{ opacity: 1, y: 0, scale: 1 }}
+                              exit={{ opacity: 0, y: -7, scale: 0.65 }}
+                              transition={{ type: 'spring', stiffness: 700, damping: 30 }}
+                              className="font-sans text-[8px] font-bold tabular-nums sm:text-[9px]"
+                            >
+                              {favoriteCounts[photo.name]}
+                            </motion.span>
+                          )}
+                        </AnimatePresence>
+                      </button>
+                    )}
+                  </motion.div>
+                );
+              });
+
+              // Each new batch continues the same left-to-right sequence without moving earlier tiles.
+              const columns = Array.from({ length: weddingColumnCount }, () => [] as typeof tiles);
+              if (isWeddingGallery) {
+                tiles.forEach((tile, index) => columns[index % weddingColumnCount].push(tile));
+              }
+
+              return (
+                <section key={group.key} aria-labelledby={`segment-${group.key}`}>
+                  {isWeddingGallery && (
+                    <div className="mb-5 flex items-end justify-between gap-4 border-b border-black/10 pb-3 sm:mb-7">
+                      <h2
+                        id={`segment-${group.key}`}
+                        className="font-serif text-2xl font-black uppercase tracking-[-0.04em] sm:text-3xl"
+                      >
+                        {group.label}
+                      </h2>
+                      <span className="pb-1 font-sans text-[9px] font-bold uppercase tracking-[0.16em] text-black/35">
+                        {group.photoCount} zdjęć
+                      </span>
+                    </div>
                   )}
-                </motion.div>
+                  {isWeddingGallery ? (
+                    <div className="grid items-start gap-2 sm:gap-4" style={{ gridTemplateColumns: `repeat(${weddingColumnCount}, minmax(0, 1fr))` }}>
+                      {columns.map((column, index) => (
+                        <div key={index} className="flex min-w-0 flex-col gap-2 sm:gap-4">
+                          {column}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="columns-2 gap-2 sm:columns-3 sm:gap-4 lg:columns-4">
+                      {tiles}
+                    </div>
+                  )}
+                </section>
               );
             })}
-                </div>
-              </section>
-            ))}
           </div>
         )}
 
