@@ -147,7 +147,7 @@ const GuestbookScrollAnimation: React.FC = () => {
     `/uploads/2026/03/Rozkladowka_www_${i + 1}.jpg`
   );
 
-  const turningPagesCount = 13;
+  const turningPagesCount = 6;
   const step = 1 / turningPagesCount;
 
   const [activeIndex, setActiveIndex] = useState(0);
@@ -160,12 +160,10 @@ const GuestbookScrollAnimation: React.FC = () => {
                flippedPagesCount = i + 1;
            }
         }
-        if (flippedPagesCount !== activeIndex) {
-            setActiveIndex(flippedPagesCount);
-        }
+        setActiveIndex((prev) => (prev === flippedPagesCount ? prev : flippedPagesCount));
     });
     return () => unsub();
-  }, [scrollYProgress, activeIndex, step]);
+  }, [scrollYProgress, step]);
 
   const bookScale = useTransform(scrollYProgress, [0, 1], [1.2, 0.8]);
   const titleTop = useTransform(scrollYProgress, [0, 1], isMobile ? ["28%", "26%"] : ["22%", "18%"]);
@@ -250,7 +248,7 @@ const GuestbookScrollAnimation: React.FC = () => {
                           // If activeIndex is 0, show image 0
                           // If activeIndex is 1 (first page flipped), show image 2 (the back of that page)
                           // If activeIndex is 2 (second page flipped), show image 4...
-                          backgroundImage: `url(${images[activeIndex === 0 ? 0 : activeIndex * 2]})`, 
+                          backgroundImage: `url(${images[Math.min(activeIndex * 2, images.length - 2)]})`, 
                           backgroundSize: '100% 100%', 
                           backgroundPosition: 'center',
                           boxShadow: 'inset 0 0 10px rgba(0,0,0,0.1)' 
