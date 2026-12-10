@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AnimatePresence,
   animate,
@@ -182,16 +182,82 @@ const getWeddingColumnCount = () => {
   return 2;
 };
 
+const WeddingMasonry = ({
+  tiles,
+  columnCount,
+}: {
+  tiles: React.ReactElement[];
+  columnCount: number;
+}) => {
+  const gridRef = useRef<HTMLDivElement>(null);
+  const tileOrder = JSON.stringify(tiles.map((tile) => tile.key));
+
+  useLayoutEffect(() => {
+    const grid = gridRef.current;
+    if (!grid) return;
+
+    const items = Array.from(grid.children) as HTMLElement[];
+    let frame = 0;
+    const arrange = () => {
+      const width = grid.clientWidth;
+      if (!width || !items.length) return;
+
+      const gap = Number.parseFloat(window.getComputedStyle(grid).columnGap) || 0;
+      const columnWidth = (width - gap * (columnCount - 1)) / columnCount;
+      for (const item of items) item.style.width = `${columnWidth}px`;
+
+      // Read every height after setting widths, before moving any of the photos.
+      const heights = items.map((item) => item.getBoundingClientRect().height);
+      const columnBottoms = Array<number>(columnCount).fill(0);
+
+      items.forEach((item, index) => {
+        const shortest = Math.min(...columnBottoms);
+        // Prefer the left column when heights are equal to within a pixel.
+        const column = columnBottoms.findIndex((bottom) => bottom < shortest + 1);
+        item.style.left = `${column * (columnWidth + gap)}px`;
+        item.style.top = `${columnBottoms[column]}px`;
+        columnBottoms[column] += heights[index] + gap;
+      });
+
+      grid.style.height = `${Math.max(...columnBottoms) - gap}px`;
+    };
+
+    arrange();
+    const observer = new ResizeObserver(() => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        arrange();
+      });
+    });
+    observer.observe(grid);
+    items.forEach((item) => observer.observe(item));
+
+    return () => {
+      observer.disconnect();
+      window.cancelAnimationFrame(frame);
+    };
+  }, [columnCount, tileOrder]);
+
+  return (
+    <div ref={gridRef} className="relative gap-2 sm:gap-4">
+      {tiles}
+    </div>
+  );
+};
+
 const ProgressiveThumbnail = ({
   photo,
   alt,
   eager,
   selected,
+  reserveSpace,
 }: {
   photo: GalleryPhoto;
   alt: string;
   eager: boolean;
   selected: boolean;
+  reserveSpace: boolean;
 }) => {
   const [thumbnailLoaded, setThumbnailLoaded] = useState(false);
 
@@ -200,6 +266,7 @@ const ProgressiveThumbnail = ({
       <img
         src={photo.previewUrl || photo.thumbnailUrl}
         alt={alt}
+        style={reserveSpace ? { aspectRatio: 'auto 3 / 2' } : undefined}
         loading={eager ? 'eager' : 'lazy'}
         decoding="async"
         className={`block h-auto w-full ${
@@ -1410,8 +1477,8 @@ export const GalleryPage: React.FC = () => {
                     initial={{ opacity: 0, y: 12 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.45, delay: Math.min(index * 0.025, 0.35) }}
-                    className={`group relative w-full overflow-hidden bg-black/[0.08] text-left ${
-                      isWeddingGallery ? '' : 'mb-2 inline-block break-inside-avoid align-top sm:mb-4'
+                    className={`group w-full overflow-hidden bg-black/[0.08] text-left ${
+                      isWeddingGallery ? 'absolute' : 'relative mb-2 inline-block break-inside-avoid align-top sm:mb-4'
                     } ${
                       isSelected ? 'ring-4 ring-black ring-offset-2 ring-offset-[#f3f2ed]' : ''
                     }`}
@@ -1441,6 +1508,7 @@ export const GalleryPage: React.FC = () => {
                         alt={`Zdjęcie ${index + 1}`}
                         eager={index < 6}
                         selected={isSelected}
+                        reserveSpace={isWeddingGallery}
                       />
                       {isSelectionMode && (
                         <span
@@ -1517,12 +1585,6 @@ export const GalleryPage: React.FC = () => {
                 );
               });
 
-              // Each new batch continues the same left-to-right sequence without moving earlier tiles.
-              const columns = Array.from({ length: weddingColumnCount }, () => [] as typeof tiles);
-              if (isWeddingGallery) {
-                tiles.forEach((tile, index) => columns[index % weddingColumnCount].push(tile));
-              }
-
               return (
                 <section key={group.key} aria-labelledby={`segment-${group.key}`}>
                   {isWeddingGallery && (
@@ -1539,13 +1601,7 @@ export const GalleryPage: React.FC = () => {
                     </div>
                   )}
                   {isWeddingGallery ? (
-                    <div className="grid items-start gap-2 sm:gap-4" style={{ gridTemplateColumns: `repeat(${weddingColumnCount}, minmax(0, 1fr))` }}>
-                      {columns.map((column, index) => (
-                        <div key={index} className="flex min-w-0 flex-col gap-2 sm:gap-4">
-                          {column}
-                        </div>
-                      ))}
-                    </div>
+                    <WeddingMasonry tiles={tiles} columnCount={weddingColumnCount} />
                   ) : (
                     <div className="columns-2 gap-2 sm:columns-3 sm:gap-4 lg:columns-4">
                       {tiles}
