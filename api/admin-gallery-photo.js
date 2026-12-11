@@ -4,7 +4,7 @@ import {
   GalleryError,
   getBestOfGallery,
   getGalleryRegistry,
-  getPhotoThumbnail,
+  getGalleryPhotoThumbnail,
   getTemporaryPhotoLink,
   validateGallerySlug,
 } from '../server/dropbox-gallery.js';
@@ -37,20 +37,21 @@ export default async function handler(request, response) {
       throw new GalleryError('Nie znaleziono galerii.', 404, 'gallery_not_found');
     }
 
-    const photoPath = buildPhotoPath(gallery, request.query?.name);
+    const name = request.query?.name;
 
     if (request.query?.download === '1') {
       response.setHeader('Cache-Control', 'private, no-store');
-      return response.redirect(302, await getTemporaryPhotoLink(photoPath));
+      return response.redirect(302, await getTemporaryPhotoLink(buildPhotoPath(gallery, name)));
     }
 
-    const thumbnail = await getPhotoThumbnail(
-      photoPath,
+    const thumbnail = await getGalleryPhotoThumbnail(
+      gallery,
+      name,
       request.query?.size === 'large' ? 'large' : 'small'
     );
 
     if (!thumbnail) {
-      return response.redirect(302, await getTemporaryPhotoLink(photoPath));
+      return response.redirect(302, await getTemporaryPhotoLink(buildPhotoPath(gallery, name)));
     }
 
     const imageBuffer = Buffer.from(await thumbnail.arrayBuffer());

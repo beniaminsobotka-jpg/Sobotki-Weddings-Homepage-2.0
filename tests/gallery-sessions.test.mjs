@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import adminHandler from '../api/admin-galleries.js';
+import adminPhotoHandler from '../api/admin-gallery-photo.js';
 import downloadHandler from '../api/gallery-full-resolution-download.js';
 import favoritesHandler from '../api/gallery-favorites.js';
 import galleryHandler from '../api/gallery.js';
 import photoHandler from '../api/gallery-photo.js';
+import pageHandler from '../api/gallery-page.js';
 import { createAdminSessionCookie } from '../server/gallery-admin-auth.js';
 
 const social = '/Galerie/SESJA Wizerunkowa – Social';
@@ -38,6 +40,11 @@ test('Sessions accepts matching Dropbox folders and preserves links for existing
   }] };
 
   t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url.endsWith('/index.html')) return new Response('<html><head><title>Test</title></head></html>');
+    if (url.endsWith('/files/get_temporary_link')) {
+      assert.equal(JSON.parse(options.body).path, `${social}/${name}`);
+      return Response.json({ link: 'https://download.example.test/cover.jpg' });
+    }
     if (url.endsWith('/files/download')) return Response.json(registry);
     if (url.endsWith('/files/upload')) {
       registry = JSON.parse(options.body);
@@ -58,14 +65,16 @@ test('Sessions accepts matching Dropbox folders and preserves links for existing
     }
     if (url.endsWith('/files/get_thumbnail_v2')) {
       const { resource } = JSON.parse(options.headers['Dropbox-API-Arg']);
-      assert.deepEqual(resource, { '.tag': 'path', path: `${social}/${name}` });
+      assert.deepEqual(resource, resource['.tag'] === 'link'
+        ? { '.tag': 'link', link: { url: oldSocialLink, path: `/${name}` } }
+        : { '.tag': 'path', path: `${social}/${name}` });
       return new Response(Uint8Array.of(255, 216, 255));
     }
     throw new Error(`Unexpected request ${url}`);
   });
 
-  const save = (folder, fullResolutionFolder, originalSlug = '') => call(adminHandler, {
-    cookie, body: { action: 'save_session', gallery: { folder, fullResolutionFolder, originalSlug } },
+  const save = (folder, fullResolutionFolder, originalSlug = '', title = 'Sesja w Łodzi') => call(adminHandler, {
+    cookie, body: { action: 'save_session', gallery: { folder, fullResolutionFolder, originalSlug, title } },
   });
   assert.equal((await save(social, other)).code, 400);
   assert.equal((await save(social, '/Poza-Galeriami/SESJA')).code, 400);
@@ -77,6 +86,13 @@ test('Sessions accepts matching Dropbox folders and preserves links for existing
     assert.equal(download.location, link + '&dl=1');
   }
   assert.equal(JSON.parse((await call(galleryHandler, { query: { slug: oldSlug } })).payload).photos[0].name, name);
+
+  assert.equal((await save(social, full, '', '  ')).code, 400);
+  const oldRenamed = await save('', '', oldSlug, 'Sesja z linków');
+  assert.equal(oldRenamed.code, 200, oldRenamed.payload);
+  assert.deepEqual(registry.galleries[0].sharedLinks, { social: oldSocialLink, full: oldFullLink });
+  const oldCoverPhoto = await call(adminPhotoHandler, { cookie, query: { slug: oldSlug, name } });
+  assert.equal(oldCoverPhoto.code, 200, oldCoverPhoto.payload);
 
   const created = await save(social, full);
   assert.equal(created.code, 200, created.payload);
@@ -92,10 +108,28 @@ test('Sessions accepts matching Dropbox folders and preserves links for existing
   assert.equal(registry.galleries[0].slug, oldSlug);
   assert.equal(registry.galleries[0].sharedLinks, undefined);
 
+  const setCover = (photoName) => call(adminHandler, {
+    cookie, body: { action: 'set_cover', slug, photoName },
+  });
+  assert.equal((await setCover('Oryginał.jpg')).code, 400);
+  assert.equal((await setCover(name)).code, 200);
+
+  const renamed = await save(social, full, slug, 'Ciążowa sesja Ani');
+  assert.equal(renamed.code, 200, renamed.payload);
+  assert.equal(registry.galleries.find((gallery) => gallery.slug === slug).coverPhoto, name);
+  const page = await call(pageHandler, { query: { slug } });
+  assert.equal(page.code, 200);
+  assert.match(page.payload, /<title>Ciążowa sesja Ani/);
+
   const publicGallery = await call(galleryHandler, { query: { slug } });
   assert.equal(publicGallery.code, 200);
   assert.ok(!publicGallery.payload.includes('/Galerie'));
   const { gallery, photos } = JSON.parse(publicGallery.payload);
+  assert.equal(gallery.title, 'Ciążowa sesja Ani');
+  assert.equal(new URL(gallery.coverUrl, 'https://example.test').searchParams.get('name'), name);
+  const hero = await call(photoHandler, { query: { slug, name, size: 'original' } });
+  assert.equal(hero.code, 302);
+  assert.equal(hero.location, 'https://download.example.test/cover.jpg');
   assert.equal(gallery.fullResolutionAvailable, true);
   assert.deepEqual(gallery.segments, []);
   assert.equal(photos[0].name, name);
@@ -109,6 +143,8 @@ test('Sessions accepts matching Dropbox folders and preserves links for existing
     assert.equal(download.code, 200, download.payload);
     assert.deepEqual(JSON.parse(download.payload), { photoCount: 1, totalBytes });
   }
+  assert.equal((await save(full, social, slug, 'Ciążowa sesja Ani')).code, 200);
+  assert.equal(registry.galleries.find((gallery) => gallery.slug === slug).coverPhoto, '');
   assert.equal((await call(favoritesHandler, { query: { slug } })).code, 404);
   assert.equal((await call(adminHandler, { cookie, body: { action: 'set_active', slug, active: false } })).code, 200);
   assert.equal((await call(galleryHandler, { query: { slug } })).code, 404);

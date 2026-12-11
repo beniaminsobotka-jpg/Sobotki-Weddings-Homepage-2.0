@@ -39,8 +39,8 @@ export default async function handler(request, response) {
     const name = request.query?.name;
     const isSession = gallery.kind === 'sessions';
 
-    if (!isSession && request.query?.size === 'original') {
-      response.setHeader('Cache-Control', 'public, max-age=0, s-maxage=7200');
+    if (gallery.folder && request.query?.size === 'original') {
+      response.setHeader('Cache-Control', isSession ? 'private, no-store' : 'public, max-age=0, s-maxage=7200');
       return response.redirect(302, await getTemporaryPhotoLink(buildPhotoPath(gallery, name)));
     }
 

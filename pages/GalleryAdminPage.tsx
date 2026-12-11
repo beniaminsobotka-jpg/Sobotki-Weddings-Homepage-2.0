@@ -75,10 +75,14 @@ type AdminGalleryPhoto = {
   hasFullResolution: boolean;
   fullResolutionSize: number;
   thumbnailUrl: string;
+  largeUrl?: string;
   downloadUrl: string;
 };
 
 type CoverPhotoOrientation = 'loading' | 'landscape' | 'portrait' | 'error';
+
+const canUseCoverPhoto = (orientation: CoverPhotoOrientation | undefined, allowPortrait: boolean) =>
+  orientation === 'landscape' || (allowPortrait && orientation === 'portrait');
 
 type DropboxFolder = {
   name: string;
@@ -435,11 +439,13 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
   const [isOauthLoading, setIsOauthLoading] = useState(false);
   const [oauthTokenCopied, setOauthTokenCopied] = useState(false);
   const [coverGallery, setCoverGallery] = useState<GalleryRecord | null>(null);
+  const allowPortraitCover = coverGallery?.kind === 'sessions';
   const [coverPhotos, setCoverPhotos] = useState<AdminGalleryPhoto[]>([]);
   const [coverPhotoOrientations, setCoverPhotoOrientations] = useState<
     Record<string, CoverPhotoOrientation>
   >({});
   const [selectedCoverPhoto, setSelectedCoverPhoto] = useState('');
+  const coverCandidate = coverPhotos.find((photo) => photo.name === selectedCoverPhoto);
   const [coverError, setCoverError] = useState('');
   const [isCoverLoading, setIsCoverLoading] = useState(false);
   const [browserGallery, setBrowserGallery] = useState<GalleryRecord | null>(null);
@@ -579,6 +585,7 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
   const editedGallery = data?.galleries.find((gallery) => gallery.slug === form.originalSlug);
   const detectedSegments = editedGallery?.segments || [];
   const segmentPositions = new Map(form.segmentOrder?.map((key, index) => [key, index]));
+  const keepSessionLinks = Boolean(editedGallery && !editedGallery.folder && !form.folder && !form.fullResolutionFolder);
   const editedGallerySegments = segmentPositions.size
     ? [...detectedSegments].sort((first, second) =>
         (segmentPositions.get(first.key) ?? segmentPositions.size) -
@@ -721,7 +728,7 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
       [photoName]: orientation,
     }));
 
-    if (orientation !== 'landscape') {
+    if (!canUseCoverPhoto(orientation, allowPortraitCover)) {
       setSelectedCoverPhoto((current) => (current === photoName ? '' : current));
     }
   };
@@ -972,7 +979,10 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
         body: JSON.stringify({
           action: isSessions ? 'save_session' : 'save',
           gallery: isSessions
-            ? { originalSlug: form.originalSlug, folder: form.folder, fullResolutionFolder: form.fullResolutionFolder }
+            ? {
+                originalSlug: form.originalSlug, title: form.title,
+                folder: form.folder, fullResolutionFolder: form.fullResolutionFolder,
+              }
             : form,
         }),
       });
@@ -1827,17 +1837,15 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
                         Otwórz
                       </a>
                     )}
-                    {!isSessions && (
-                      <button
-                        type="button"
-                        onClick={() => void openCoverPicker(gallery)}
-                        disabled={isLoading}
-                        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-black/10 px-4 font-sans text-[8px] font-bold uppercase tracking-[0.14em] transition-colors hover:bg-black hover:text-white disabled:opacity-40"
-                      >
-                        <Image size={14} aria-hidden="true" />
-                        {gallery.coverPhoto ? 'Zmień okładkę' : 'Ustaw okładkę'}
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => void openCoverPicker(gallery)}
+                      disabled={isLoading}
+                      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-black/10 px-4 font-sans text-[8px] font-bold uppercase tracking-[0.14em] transition-colors hover:bg-black hover:text-white disabled:opacity-40"
+                    >
+                      <Image size={14} aria-hidden="true" />
+                      {gallery.coverPhoto ? 'Zmień okładkę' : 'Ustaw okładkę'}
+                    </button>
                     <button
                       type="button"
                       onClick={() => void setGalleryActive(gallery, !gallery.active)}
@@ -2140,7 +2148,7 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
                   Ustaw okładkę
                 </h2>
                 <p className="mt-2 font-sans text-[10px] uppercase tracking-[0.14em] text-black/45">
-                  Wyświetlamy tylko zdjęcia poziome
+                  {allowPortraitCover ? 'Wybierz zdjęcie z galerii sesji' : 'Wyświetlamy tylko zdjęcia poziome'}
                 </p>
               </div>
               <button
@@ -2180,13 +2188,10 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
                       Podgląd gotowej okładki
                     </p>
                     <div className="relative aspect-video overflow-hidden rounded-2xl bg-[#111] text-white shadow-xl shadow-black/10">
-                      {selectedCoverPhoto ? (
+                      {coverCandidate ? (
                         <>
                           <img
-                            src={
-                              coverPhotos.find((photo) => photo.name === selectedCoverPhoto)
-                                ?.thumbnailUrl
-                            }
+                            src={coverCandidate.largeUrl || coverCandidate.thumbnailUrl}
                             alt="Podgląd wybranej okładki"
                             className="absolute inset-0 h-full w-full object-cover"
                             style={{ objectPosition: '50% 24%' }}
@@ -2212,7 +2217,7 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
                           Sobotki
                         </span>
                         <span className="-mt-0.5 font-playfair text-xs italic lowercase text-white/70 sm:text-sm">
-                          {coverGallery.kind === 'weddings' ? 'weddings' : 'portraits'}
+                          {allowPortraitCover ? 'sesje' : coverGallery.kind}
                         </span>
                       </div>
 
@@ -2239,7 +2244,9 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
                           </p>
                         )}
                         <p className="mx-auto mt-3 hidden max-w-sm font-sans text-[9px] leading-4 text-white/68 sm:block">
-                          {coverGallery.kind === 'weddings'
+                          {allowPortraitCover
+                            ? 'Obejrzyj zdjęcia z sesji i pobierz wybraną wersję.'
+                            : coverGallery.kind === 'weddings'
                             ? 'Wasza historia w kadrach. Oglądajcie, wybierajcie i pobierajcie zdjęcia z dnia ślubu.'
                             : 'Znajdźcie swój kadr. Nowe zdjęcia pojawiają się tutaj automatycznie.'}
                         </p>
@@ -2254,15 +2261,15 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
                     {coverPhotos.map((photo, index) => {
                       const selected = selectedCoverPhoto === photo.name;
                       const orientation = coverPhotoOrientations[photo.name] || 'loading';
-                      const isLandscape = orientation === 'landscape';
-                      const isHidden = orientation === 'portrait' || orientation === 'error';
+                      const canSelect = canUseCoverPhoto(orientation, allowPortraitCover);
+                      const isHidden = orientation === 'error' || (orientation === 'portrait' && !allowPortraitCover);
 
                       return (
                         <button
                           key={photo.id}
                           type="button"
                           onClick={() => setSelectedCoverPhoto(photo.name)}
-                          disabled={!isLandscape}
+                          disabled={!canSelect}
                           className={`group relative aspect-video overflow-hidden rounded-xl border-2 bg-black/[0.06] transition ${
                             isHidden ? 'hidden' : ''
                           } ${
@@ -2289,7 +2296,7 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
                               }))
                             }
                             className={`h-full w-full object-contain transition duration-300 ${
-                              isLandscape ? 'opacity-100' : 'opacity-0'
+                              canSelect ? 'opacity-100' : 'opacity-0'
                             }`}
                           />
                           {orientation === 'loading' && (
@@ -2318,15 +2325,17 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
                 Object.values(coverPhotoOrientations).every(
                   (orientation) => orientation !== 'loading'
                 ) &&
-                !Object.values(coverPhotoOrientations).includes('landscape') &&
+                !Object.values(coverPhotoOrientations).some((orientation) => canUseCoverPhoto(orientation, allowPortraitCover)) &&
                 !coverError && (
                   <div className="flex min-h-56 flex-col items-center justify-center text-center">
                     <Image size={30} className="text-black/25" aria-hidden="true" />
                     <p className="mt-4 font-serif text-2xl font-black uppercase">
-                      Brak poziomych zdjęć
+                      {allowPortraitCover ? 'Brak dostępnych zdjęć' : 'Brak poziomych zdjęć'}
                     </p>
                     <p className="mt-2 max-w-sm font-sans text-sm text-black/50">
-                      Dodaj do galerii zdjęcie poziome, aby ustawić je jako okładkę.
+                      {allowPortraitCover
+                        ? 'Sprawdź, czy zdjęcia w folderze do social mediów są dostępne.'
+                        : 'Dodaj do galerii zdjęcie poziome, aby ustawić je jako okładkę.'}
                     </p>
                   </div>
                 )}
@@ -2353,7 +2362,7 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
                 disabled={
                   isCoverLoading ||
                   !selectedCoverPhoto ||
-                  coverPhotoOrientations[selectedCoverPhoto] !== 'landscape'
+                  !canUseCoverPhoto(coverPhotoOrientations[selectedCoverPhoto], allowPortraitCover)
                 }
                 className="inline-flex min-h-12 items-center gap-2 rounded-full bg-black px-6 font-sans text-[9px] font-bold uppercase tracking-[0.18em] text-white disabled:opacity-30"
               >
@@ -2395,13 +2404,28 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
             >
               {isSessions ? (
                 <>
+                  <label className="block font-sans text-[9px] font-bold uppercase tracking-[0.18em] text-black/55">
+                    Nazwa sesji
+                    <input
+                      type="text"
+                      value={form.title}
+                      onChange={(event) => {
+                        const title = event.target.value;
+                        setForm((current) => ({ ...current, title }));
+                      }}
+                      placeholder="np. Sesja wizerunkowa Ani"
+                      required
+                      maxLength={100}
+                      className="mt-2 min-h-[52px] w-full rounded-xl border border-black/12 bg-white/50 px-4 font-sans text-sm font-normal normal-case tracking-normal outline-none focus:border-black/40"
+                    />
+                  </label>
                   <p className="font-sans text-xs leading-5 text-black/55">
                     Na liście są foldery z „SESJA” w nazwie. Zdjęcia wyświetlane w galerii umieść
                     bezpośrednio w folderze do social mediów.
                   </p>
                   {editedGallery && !editedGallery.folder && (
                     <p className="font-sans text-xs leading-5 text-black/55">
-                      Galeria korzysta teraz z zapisanych linków. Wybierz oba foldery, aby zmienić jej źródło.
+                      Galeria korzysta z zapisanych linków. Jeśli chcesz zmienić źródło zdjęć, wybierz oba foldery.
                     </p>
                   )}
                   {(['fullResolutionFolder', 'folder'] as const).map((field) => {
@@ -2416,7 +2440,7 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
                             const value = event.target.value;
                             setForm((current) => ({ ...current, [field]: value }));
                           }}
-                          required
+                          required={!keepSessionLinks}
                           className="mt-2 min-h-[52px] w-full rounded-xl border border-black/12 bg-white/50 px-4 font-sans text-sm font-normal normal-case tracking-normal outline-none focus:border-black/40"
                         >
                           <option value="" disabled>Wybierz folder</option>
@@ -2721,7 +2745,7 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
                 disabled={
                   isLoading ||
                   (isSessions
-                    ? !form.fullResolutionFolder || !form.folder
+                    ? !form.title.trim() || (!keepSessionLinks && (!form.fullResolutionFolder || !form.folder))
                     : !form.title || !form.folder || !form.slug || !form.publicationConsent)
                 }
                 className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-black px-6 font-sans text-[9px] font-bold uppercase tracking-[0.2em] text-white disabled:cursor-wait disabled:opacity-35"

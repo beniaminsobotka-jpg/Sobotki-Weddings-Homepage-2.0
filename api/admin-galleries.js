@@ -386,27 +386,41 @@ export default async function handler(request, response) {
         return sendJson(response, 404, { error: 'Nie znaleziono sesji.' });
       }
 
+      const title = normalizeText(body.gallery?.title ?? existing?.title ?? 'Sesja zdjęciowa', 100);
+      if (!title) {
+        return sendJson(response, 400, { error: 'Podaj nazwę sesji.' });
+      }
+
       const folder = normalizeText(body.gallery?.folder, 512);
       const fullResolutionFolder = normalizeText(body.gallery?.fullResolutionFolder, 512);
-      const availableFolders = await listGalleryFolders();
-      const sessionPaths = new Set(availableFolders
-        .filter(({ name }) => /sesja/i.test(name))
-        .map(({ path }) => path));
+      const keepSharedLinks = existing?.sharedLinks && !folder && !fullResolutionFolder;
+      const foldersChanged =
+        !existing || existing.folder !== folder || existing.fullResolutionFolder !== fullResolutionFolder;
+      if (!keepSharedLinks && foldersChanged) {
+        const availableFolders = await listGalleryFolders();
+        const sessionPaths = new Set(availableFolders
+          .filter(({ name }) => /sesja/i.test(name))
+          .map(({ path }) => path));
 
-      if (!sessionPaths.has(folder) || !sessionPaths.has(fullResolutionFolder)) {
-        return sendJson(response, 400, {
-          error: `Wybierz dwa foldery z „SESJA” w nazwie, znajdujące się w ${getGalleryRoot()}.`,
-        });
-      }
-      if (folder === fullResolutionFolder) {
-        return sendJson(response, 400, { error: 'Wybierz osobne foldery na pełną rozdzielczość i wersję do social mediów.' });
+        if (!sessionPaths.has(folder) || !sessionPaths.has(fullResolutionFolder)) {
+          return sendJson(response, 400, {
+            error: `Wybierz dwa foldery z „SESJA” w nazwie, znajdujące się w ${getGalleryRoot()}.`,
+          });
+        }
+        if (folder === fullResolutionFolder) {
+          return sendJson(response, 400, { error: 'Wybierz osobne foldery na pełną rozdzielczość i wersję do social mediów.' });
+        }
       }
 
       const now = new Date().toISOString();
       if (existing) {
-        existing.folder = folder;
-        existing.fullResolutionFolder = fullResolutionFolder;
-        delete existing.sharedLinks;
+        existing.title = title;
+        if (!keepSharedLinks && foldersChanged) {
+          if (existing.folder !== folder) existing.coverPhoto = '';
+          existing.folder = folder;
+          existing.fullResolutionFolder = fullResolutionFolder;
+          delete existing.sharedLinks;
+        }
         existing.updatedAt = now;
       } else {
         let slug;
@@ -414,7 +428,7 @@ export default async function handler(request, response) {
           slug = `sesja-${randomBytes(8).toString('hex')}`;
         } while (registry.galleries.some((gallery) => gallery.slug === slug || gallery.photosOnlySlug === slug));
         registry.galleries.push({
-          slug, title: 'Sesja zdjęciowa', kind: 'sessions', folder, fullResolutionFolder,
+          slug, title, kind: 'sessions', folder, fullResolutionFolder,
           active: true, createdAt: now, updatedAt: now,
         });
       }
