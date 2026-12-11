@@ -952,7 +952,7 @@ const listPhotosInFolder = async (folder, gallery, sharedLink) => {
     entries.push(...result.entries);
   }
 
-  const isWeddingGallery = getGalleryKind(gallery) === 'weddings';
+  const kind = getGalleryKind(gallery);
 
   const photos = entries
     .filter(
@@ -961,7 +961,7 @@ const listPhotosInFolder = async (folder, gallery, sharedLink) => {
         IMAGE_EXTENSIONS.has(getFileExtension(entry.name || ''))
     )
     .sort((first, second) => {
-      if (isWeddingGallery) {
+      if (kind === 'weddings' || kind === 'sessions') {
         return first.name.localeCompare(second.name, 'pl', {
           numeric: true,
           sensitivity: 'base',
@@ -981,7 +981,7 @@ const listPhotosInFolder = async (folder, gallery, sharedLink) => {
       size: entry.size,
     }));
 
-  if (!isWeddingGallery) return photos;
+  if (kind !== 'weddings') return photos;
 
   const photosBySegment = new Map();
   for (const photo of photos) {

@@ -14,7 +14,8 @@ const full = '/Galerie/Sesja Wizerunkowa – Pełna';
 const other = '/Galerie/Portrety';
 const oldSocialLink = 'https://www.dropbox.com/scl/fo/social-id/code?rlkey=social-key';
 const oldFullLink = 'https://www.dropbox.com/scl/fo/full-id/code?rlkey=full-key';
-const name = 'Zdjęcie Łódź.jpg';
+const name = 'Zdjęcie Łódź 2.jpg';
+const laterName = 'Zdjęcie Łódź 10.jpg';
 
 const call = async (handler, { query = {}, body, cookie } = {}) => {
   const result = {
@@ -59,7 +60,10 @@ test('Sessions accepts matching Dropbox folders and preserves links for existing
           : arg.path === full
             ? [{ '.tag': 'file', name: 'Oryginał.jpg', size: 900 }]
             : arg.path === social || arg.shared_link?.url === oldSocialLink
-              ? [{ '.tag': 'file', name, rev: 'test-rev', id: 'id:test', size: 100 }]
+              ? [
+                  { '.tag': 'file', name: laterName, id: 'id:later', size: 200, client_modified: '2026-12-11T12:05:00Z' },
+                  { '.tag': 'file', name, rev: 'test-rev', id: 'id:test', size: 100, client_modified: '2026-12-11T12:00:00Z' },
+                ]
               : [];
       return Response.json({ entries, has_more: false });
     }
@@ -132,16 +136,16 @@ test('Sessions accepts matching Dropbox folders and preserves links for existing
   assert.equal(hero.location, 'https://download.example.test/cover.jpg');
   assert.equal(gallery.fullResolutionAvailable, true);
   assert.deepEqual(gallery.segments, []);
-  assert.equal(photos[0].name, name);
+  assert.deepEqual(photos.map((photo) => photo.name), [name, laterName]);
   const photo = await call(photoHandler, { query: { slug, name } });
   assert.equal(photo.code, 200, photo.payload);
   assert.equal(photo.headers['Content-Type'], 'image/jpeg');
   assert.equal((await call(photoHandler, { query: { slug, name: '../inne.jpg' } })).code, 404);
 
-  for (const [source, totalBytes] of [['full', 900], ['social', 100]]) {
+  for (const [source, photoCount, totalBytes] of [['full', 1, 900], ['social', 2, 300]]) {
     const download = await call(downloadHandler, { query: { slug, source, prepare: '1' } });
     assert.equal(download.code, 200, download.payload);
-    assert.deepEqual(JSON.parse(download.payload), { photoCount: 1, totalBytes });
+    assert.deepEqual(JSON.parse(download.payload), { photoCount, totalBytes });
   }
   assert.equal((await save(full, social, slug, 'Ciążowa sesja Ani')).code, 200);
   assert.equal(registry.galleries.find((gallery) => gallery.slug === slug).coverPhoto, '');
