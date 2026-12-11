@@ -99,7 +99,7 @@ const normalizeDropboxPath = (value) => {
   return normalized;
 };
 
-export const normalizeDropboxFolderLink = (value) => {
+const normalizeDropboxFolderLink = (value) => {
   if (typeof value !== 'string' || value.length > 2048) return '';
   try {
     const url = new URL(value.trim());
@@ -508,7 +508,7 @@ const normalizeRegistry = (payload) => {
     .map((gallery) => {
       const folder = normalizeDropboxPath(gallery.folder);
       const kind = getGalleryKind({ ...gallery, folder });
-      const sharedLinks = kind === 'sessions' ? {
+      const sharedLinks = kind === 'sessions' && !folder ? {
         social: normalizeDropboxFolderLink(gallery.sharedLinks?.social),
         full: normalizeDropboxFolderLink(gallery.sharedLinks?.full),
       } : null;
@@ -541,7 +541,7 @@ const normalizeRegistry = (payload) => {
     })
     .filter((gallery) => gallery.title && (
       gallery.kind === 'sessions'
-        ? gallery.sharedLinks.social && gallery.sharedLinks.full
+        ? (gallery.folder && gallery.fullResolutionFolder) || (gallery.sharedLinks?.social && gallery.sharedLinks.full)
         : gallery.folder
     ));
 
@@ -933,9 +933,6 @@ export const buildFullResolutionPhotoPath = (gallery, rawName) => {
 
   return `${gallery.fullResolutionFolder}/${validatePhotoName(rawName)}`;
 };
-
-export const checkDropboxSharedFolder = (url) =>
-  dropboxRpc('files/list_folder', { path: '', shared_link: { url }, limit: 1 });
 
 const listPhotosInFolder = async (folder, gallery, sharedLink) => {
   let result = await dropboxRpc('files/list_folder', {

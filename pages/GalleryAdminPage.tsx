@@ -32,10 +32,7 @@ import { sobotkiPortraitsLogoDataUrl } from '../assets/sobotkiPortraitsLogo';
 
 const PIN_SAVED_NOTICE = 'Ustawienia galerii zapisane. PIN jest ustawiony.';
 
-type SessionLinks = { full: string; social: string };
-
 type GalleryRecord = {
-  sharedLinks?: SessionLinks;
   photosOnlySlug?: string;
   videos?: GalleryVideos;
   videosPublic?: boolean;
@@ -96,7 +93,6 @@ type AdminData = {
 };
 
 type FormState = {
-  sharedLinks: SessionLinks;
   videos: GalleryVideos;
   selectionPin: string;
   originalSlug: string;
@@ -112,7 +108,6 @@ type FormState = {
 };
 
 const emptyForm = (): FormState => ({
-  sharedLinks: { full: '', social: '' },
   videos: emptyVideos(),
   selectionPin: '',
   originalSlug: '',
@@ -554,8 +549,10 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
     [data, mode]
   );
   const visibleFolders = useMemo(
-    () => data?.folders.filter((folder) => getFolderKind(folder.path) === mode) || [],
-    [data, mode]
+    () => data?.folders.filter((folder) =>
+      isSessions ? /sesja/i.test(folder.name) : getFolderKind(folder.path) === mode
+    ) || [],
+    [data, isSessions, mode]
   );
   const activeGalleries = useMemo(
     () => visibleGalleries.filter((gallery) => gallery.active).length,
@@ -602,7 +599,7 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
     setSlugTouched(false);
     setForm({
       ...emptyForm(),
-      folder: visibleFolders[0]?.path || '',
+      folder: isSessions ? '' : visibleFolders[0]?.path || '',
     });
     setShowForm(true);
     setError('');
@@ -939,7 +936,6 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
     setSlugTouched(true);
     setForm({
       originalSlug: gallery.slug,
-      sharedLinks: gallery.sharedLinks || { full: '', social: '' },
       videos: gallery.videos || emptyVideos(),
       selectionPin: '',
       title: gallery.title,
@@ -975,7 +971,9 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: isSessions ? 'save_session' : 'save',
-          gallery: isSessions ? { originalSlug: form.originalSlug, sharedLinks: form.sharedLinks } : form,
+          gallery: isSessions
+            ? { originalSlug: form.originalSlug, folder: form.folder, fullResolutionFolder: form.fullResolutionFolder }
+            : form,
         }),
       });
 
@@ -1303,7 +1301,7 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
             </h2>
             <p className="mt-5 font-sans text-sm leading-6 text-black/52">
               Foldery zawierające w nazwie słowo WEDDINGS pojawiają się w panelu reportaży.
-              Galerie sesji tworzysz z dwóch linków do Dropboxa.
+              Foldery z „SESJA” w nazwie pojawiają się w panelu Sesje.
             </p>
           </div>
 
@@ -1362,7 +1360,7 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
                 </p>
                 <h3 className="mt-2 font-serif text-5xl font-black uppercase tracking-[-0.055em]">Sesje</h3>
                 <p className="mt-3 font-sans text-sm leading-6 text-black/50">
-                  Sesje wizerunkowe, ciążowe i inne. Dwa foldery Dropbox, jedna galeria.
+                  Sesje wizerunkowe, ciążowe i inne. Wybierz folder do podglądu i folder z oryginałami.
                 </p>
               </div>
             </Link>
@@ -1404,7 +1402,7 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
       </header>
 
       <main className="mx-auto max-w-[1400px] px-4 py-7 sm:px-8 sm:py-10">
-        <section className={`grid gap-3 ${isSessions ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
+        <section className="grid gap-3 sm:grid-cols-3">
           <div className="rounded-2xl border border-black/[0.08] bg-white/[0.45] p-5">
             <p className="font-sans text-[9px] font-bold uppercase tracking-[0.2em] text-black/[0.38]">Galerie</p>
             <p className="mt-2 font-serif text-4xl font-black">{visibleGalleries.length}</p>
@@ -1413,19 +1411,17 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
             <p className="font-sans text-[9px] font-bold uppercase tracking-[0.2em] text-black/[0.38]">Aktywne</p>
             <p className="mt-2 font-serif text-4xl font-black">{activeGalleries}</p>
           </div>
-          {!isSessions && (
-            <div className="rounded-2xl border border-black/[0.08] bg-white/[0.45] p-5">
-              <p className="font-sans text-[9px] font-bold uppercase tracking-[0.2em] text-black/[0.38]">Foldery Dropbox</p>
-              <p className="mt-2 font-serif text-4xl font-black">{visibleFolders.length}</p>
-            </div>
-          )}
+          <div className="rounded-2xl border border-black/[0.08] bg-white/[0.45] p-5">
+            <p className="font-sans text-[9px] font-bold uppercase tracking-[0.2em] text-black/[0.38]">Foldery Dropbox</p>
+            <p className="mt-2 font-serif text-4xl font-black">{visibleFolders.length}</p>
+          </div>
         </section>
 
         <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-serif text-3xl font-black uppercase tracking-[-0.04em]">Twoje galerie</h2>
             <p className="mt-1 font-sans text-xs text-black/45">
-              {isSessions ? 'Galerie z udostępnionych folderów Dropboxa' : `Folder główny: ${data?.galleryRoot || '/Galerie'}`}
+              Folder główny: {data?.galleryRoot || '/Galerie'}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -1441,7 +1437,7 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
             <button
               type="button"
               onClick={openCreateForm}
-              disabled={!data || (!isSessions && !visibleFolders.length)}
+              disabled={!data || visibleFolders.length < (isSessions ? 2 : 1)}
               className="inline-flex min-h-11 items-center gap-2 rounded-full bg-black px-5 font-sans text-[9px] font-bold uppercase tracking-[0.17em] text-white transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-30"
             >
               <Plus size={16} aria-hidden="true" />
@@ -1620,26 +1616,28 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
           </section>
         )}
 
-        {!isSessions && data && visibleFolders.length === 0 && (
+        {data && visibleFolders.length < (isSessions ? 2 : 1) && (
           <div className="mt-7 rounded-2xl border border-dashed border-black/15 p-8 text-center sm:p-12">
             <Folder size={30} strokeWidth={1.4} className="mx-auto text-black/28" aria-hidden="true" />
-            <h3 className="mt-5 font-serif text-2xl font-black uppercase">Najpierw dodaj folder na Dropboxie</h3>
+            <h3 className="mt-5 font-serif text-2xl font-black uppercase">{isSessions ? 'Dodaj dwa foldery na Dropboxie' : 'Najpierw dodaj folder na Dropboxie'}</h3>
             <p className="mx-auto mt-3 max-w-md font-sans text-sm leading-6 text-black/50">
-              {mode === 'weddings'
+              {isSessions
+                ? `W ${data.galleryRoot} utwórz dwa foldery z „SESJA” w nazwie: pełna rozdzielczość i social media. Potem odśwież panel.`
+                : mode === 'weddings'
                 ? `Utwórz podfolder w ${data.galleryRoot} i dodaj słowo WEDDINGS do jego nazwy, a następnie odśwież panel.`
                 : `Utwórz podfolder w ${data.galleryRoot} bez słowa WEDDINGS w nazwie, a następnie odśwież panel.`}
             </p>
           </div>
         )}
 
-        {data && visibleGalleries.length === 0 && (isSessions || visibleFolders.length > 0) && (
+        {data && visibleGalleries.length === 0 && visibleFolders.length >= (isSessions ? 2 : 1) && (
           <div className="mt-7 rounded-2xl border border-dashed border-black/15 p-8 text-center sm:p-12">
             <Image size={30} strokeWidth={1.4} className="mx-auto text-black/28" aria-hidden="true" />
             <h3 className="mt-5 font-serif text-2xl font-black uppercase">Utwórz pierwszą galerię</h3>
             <p className="mx-auto mt-3 max-w-md font-sans text-sm leading-6 text-black/50">
               {mode === 'weddings'
                 ? 'Wybierzesz folder reportażu, nazwę, datę i adres galerii dla pary młodej.'
-                : isSessions ? 'Wklej dwa linki z Dropboxa, aby utworzyć galerię sesji.'
+                : isSessions ? 'Wybierz folder do social mediów i folder z pełną rozdzielczością.'
                 : 'Wybierzesz folder, nazwę i adres. Panel przygotuje resztę oraz kod QR.'}
             </p>
           </div>
@@ -1724,12 +1722,12 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
 
                       {isSessions ? (
                         <p className="mt-4 font-sans text-[10px] text-black/50">
-                          Utworzono {new Date(gallery.createdAt).toLocaleDateString('pl-PL')}
+                          {gallery.folder || `Utworzono ${new Date(gallery.createdAt).toLocaleDateString('pl-PL')}`}
                         </p>
                       ) : (
                         <p className="mt-4 truncate font-sans text-[10px] text-black/42">{gallery.folder}</p>
                       )}
-                      {mode === 'weddings' && gallery.fullResolutionFolder && (
+                      {(isSessions || mode === 'weddings') && gallery.fullResolutionFolder && (
                         <p className="mt-1 truncate font-sans text-[10px] text-black/42">
                           Oryginały: {gallery.fullResolutionFolder}
                         </p>
@@ -2398,26 +2396,37 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
               {isSessions ? (
                 <>
                   <p className="font-sans text-xs leading-5 text-black/55">
-                    Wklej linki do wyświetlania. W Dropboxie wybierz dostęp dla każdego, kto ma link, i włącz pobieranie.
-                    Zdjęcia do galerii umieść bezpośrednio w folderze do social mediów.
+                    Na liście są foldery z „SESJA” w nazwie. Zdjęcia wyświetlane w galerii umieść
+                    bezpośrednio w folderze do social mediów.
                   </p>
-                  {(['full', 'social'] as const).map((source) => (
-                    <label key={source} className="block font-sans text-[9px] font-bold uppercase tracking-[0.18em] text-black/55">
-                      {source === 'full' ? 'Dropbox · pełna rozdzielczość' : 'Dropbox · wersja do social mediów'}
-                      <input
-                        type="url"
-                        value={form.sharedLinks[source]}
-                        onChange={(event) => {
-                          const value = event.target.value;
-                          setForm((current) => ({ ...current, sharedLinks: { ...current.sharedLinks, [source]: value } }));
-                        }}
-                        placeholder="https://www.dropbox.com/scl/fo/…"
-                        required
-                        maxLength={2048}
-                        className="mt-2 min-h-[52px] w-full rounded-xl border border-black/12 bg-white/50 px-4 font-sans text-sm font-normal normal-case tracking-normal outline-none focus:border-black/40"
-                      />
-                    </label>
-                  ))}
+                  {editedGallery && !editedGallery.folder && (
+                    <p className="font-sans text-xs leading-5 text-black/55">
+                      Galeria korzysta teraz z zapisanych linków. Wybierz oba foldery, aby zmienić jej źródło.
+                    </p>
+                  )}
+                  {(['fullResolutionFolder', 'folder'] as const).map((field) => {
+                    const isFull = field === 'fullResolutionFolder';
+                    const otherFolder = isFull ? form.folder : form.fullResolutionFolder;
+                    return (
+                      <label key={field} className="block font-sans text-[9px] font-bold uppercase tracking-[0.18em] text-black/55">
+                        {isFull ? 'Dropbox · pełna rozdzielczość' : 'Dropbox · wersja do social mediów'}
+                        <select
+                          value={form[field]}
+                          onChange={(event) => {
+                            const value = event.target.value;
+                            setForm((current) => ({ ...current, [field]: value }));
+                          }}
+                          required
+                          className="mt-2 min-h-[52px] w-full rounded-xl border border-black/12 bg-white/50 px-4 font-sans text-sm font-normal normal-case tracking-normal outline-none focus:border-black/40"
+                        >
+                          <option value="" disabled>Wybierz folder</option>
+                          {visibleFolders.filter(({ path }) => path !== otherFolder).map(({ path, name }) => (
+                            <option key={path} value={path}>{name}</option>
+                          ))}
+                        </select>
+                      </label>
+                    );
+                  })}
                 </>
               ) : (
               <>
@@ -2712,7 +2721,7 @@ export const GalleryAdminPage: React.FC<{ mode?: GalleryAdminMode }> = ({
                 disabled={
                   isLoading ||
                   (isSessions
-                    ? !form.sharedLinks.full.trim() || !form.sharedLinks.social.trim()
+                    ? !form.fullResolutionFolder || !form.folder
                     : !form.title || !form.folder || !form.slug || !form.publicationConsent)
                 }
                 className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-black px-6 font-sans text-[9px] font-bold uppercase tracking-[0.2em] text-white disabled:cursor-wait disabled:opacity-35"

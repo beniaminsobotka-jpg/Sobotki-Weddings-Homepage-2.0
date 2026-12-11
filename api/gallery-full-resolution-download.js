@@ -37,7 +37,8 @@ export default async function handler(request, response) {
     }
     const social = request.query?.source === 'social';
 
-    if (gallery.kind === 'sessions') {
+    const isSession = gallery.kind === 'sessions';
+    if (isSession && gallery.sharedLinks) {
       const shareUrl = social ? gallery.sharedLinks?.social : gallery.sharedLinks?.full;
       if (!shareUrl) return sendJson(response, 404, { error: 'Nie ustawiono linku do pobrania.' });
       const downloadUrl = new URL(shareUrl);
@@ -55,7 +56,7 @@ export default async function handler(request, response) {
     }
 
     const [galleryPhotos, fullResolutionPhotos] = await Promise.all([
-      listGalleryPhotos(gallery),
+      !social && isSession ? Promise.resolve([]) : listGalleryPhotos(gallery),
       social ? Promise.resolve([]) : listGalleryFullResolutionPhotos(gallery),
     ]);
     const fullResolutionNames = new Set(
@@ -94,7 +95,10 @@ export default async function handler(request, response) {
       return sendJson(response, 200, { photoCount: archivePhotos.length, totalBytes });
     }
 
-    const dropboxZip = social ? null : await getDropboxBinaryStream(gallery.fullResolutionFolder, { zip: true, signal: controller.signal });
+    const folderZipPath = social ? (isSession ? gallery.folder : '') : gallery.fullResolutionFolder;
+    const dropboxZip = folderZipPath
+      ? await getDropboxBinaryStream(folderZipPath, { zip: true, signal: controller.signal })
+      : null;
 
     response.status(200);
     response.setHeader('Content-Type', 'application/zip');
@@ -109,7 +113,7 @@ export default async function handler(request, response) {
     response.flushHeaders?.();
     console.info('[Gallery ZIP] Started', { source: social ? 'social' : 'full', rssMB: Math.round(process.memoryUsage().rss / 1048576) });
 
-    if (social) {
+    if (!dropboxZip) {
       await streamPhotoZip(galleryPhotos, async (photo) => ({ body: await getDropboxBinaryStream(buildPhotoPath(gallery, photo.name), { signal: controller.signal }) }), response);
     } else {
       let bytes = 0;

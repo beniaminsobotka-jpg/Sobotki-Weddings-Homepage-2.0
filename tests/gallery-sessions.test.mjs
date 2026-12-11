@@ -7,8 +7,11 @@ import galleryHandler from '../api/gallery.js';
 import photoHandler from '../api/gallery-photo.js';
 import { createAdminSessionCookie } from '../server/gallery-admin-auth.js';
 
-const social = 'https://www.dropbox.com/scl/fo/social-id/code?rlkey=social-key';
-const full = 'https://www.dropbox.com/scl/fo/full-id/code?rlkey=full-key';
+const social = '/Galerie/SESJA Wizerunkowa – Social';
+const full = '/Galerie/Sesja Wizerunkowa – Pełna';
+const other = '/Galerie/Portrety';
+const oldSocialLink = 'https://www.dropbox.com/scl/fo/social-id/code?rlkey=social-key';
+const oldFullLink = 'https://www.dropbox.com/scl/fo/full-id/code?rlkey=full-key';
 const name = 'Zdjęcie Łódź.jpg';
 
 const call = async (handler, { query = {}, body, cookie } = {}) => {
@@ -23,12 +26,16 @@ const call = async (handler, { query = {}, body, cookie } = {}) => {
   return result;
 };
 
-test('a session uses two shared folders, keeping thumbnails and downloads scoped to their respective links', async (t) => {
+test('Sessions accepts matching Dropbox folders and preserves links for existing sessions until they are edited', async (t) => {
   process.env.DROPBOX_ACCESS_TOKEN = 'test-token';
   process.env.GALLERY_ADMIN_SESSION_SECRET = 'test-session-secret';
   process.env.GALLERY_ADMIN_PASSWORD = 'test-password';
   const cookie = createAdminSessionCookie().split(';')[0];
-  let registry = { galleries: [] };
+  const oldSlug = 'sesja-z-linkow';
+  let registry = { galleries: [{
+    slug: oldSlug, title: 'Sesja zdjęciowa', kind: 'sessions', active: true,
+    sharedLinks: { social: oldSocialLink, full: oldFullLink },
+  }] };
 
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url.endsWith('/files/download')) return Response.json(registry);
@@ -39,42 +46,55 @@ test('a session uses two shared folders, keeping thumbnails and downloads scoped
     if (url.endsWith('/files/get_metadata')) return Response.json({ '.tag': 'folder' });
     if (url.endsWith('/files/list_folder')) {
       const arg = JSON.parse(options.body);
-      if (arg.shared_link) {
-        assert.equal(arg.path, '');
-        assert.ok([social, full].includes(arg.shared_link.url));
-        if (arg.limit !== 1) assert.equal(arg.shared_link.url, social);
-        return Response.json({ entries: [{ '.tag': 'file', name, rev: 'test-rev', id: 'id:test' }], has_more: false });
-      }
-      return Response.json({ entries: [], has_more: false });
+      const entries =
+        arg.path === '/Galerie'
+          ? [social, full, other].map(path => ({ '.tag': 'folder', name: path.split('/').at(-1), path_display: path }))
+          : arg.path === full
+            ? [{ '.tag': 'file', name: 'Oryginał.jpg', size: 900 }]
+            : arg.path === social || arg.shared_link?.url === oldSocialLink
+              ? [{ '.tag': 'file', name, rev: 'test-rev', id: 'id:test', size: 100 }]
+              : [];
+      return Response.json({ entries, has_more: false });
     }
     if (url.endsWith('/files/get_thumbnail_v2')) {
       const { resource } = JSON.parse(options.headers['Dropbox-API-Arg']);
-      assert.deepEqual(resource, { '.tag': 'link', link: { url: social, path: `/${name}` } });
+      assert.deepEqual(resource, { '.tag': 'path', path: `${social}/${name}` });
       return new Response(Uint8Array.of(255, 216, 255));
     }
     throw new Error(`Unexpected request ${url}`);
   });
 
-  const save = (sharedLinks, originalSlug = '') => call(adminHandler, {
-    cookie, body: { action: 'save_session', gallery: { sharedLinks, originalSlug } },
+  const save = (folder, fullResolutionFolder, originalSlug = '') => call(adminHandler, {
+    cookie, body: { action: 'save_session', gallery: { folder, fullResolutionFolder, originalSlug } },
   });
-  assert.equal((await save({ social, full: 'https://dropbox.com.example.org/scl/fo/id/key' })).code, 400);
-  assert.equal((await save({ social, full: social + '&dl=1' })).code, 400);
+  assert.equal((await save(social, other)).code, 400);
+  assert.equal((await save(social, '/Poza-Galeriami/SESJA')).code, 400);
+  assert.equal((await save(social, social)).code, 400);
 
-  const created = await save({ social: social + '&dl=0&st=tracking', full });
+  for (const [source, link] of [['full', oldFullLink], ['social', oldSocialLink]]) {
+    const download = await call(downloadHandler, { query: { slug: oldSlug, source } });
+    assert.equal(download.code, 302);
+    assert.equal(download.location, link + '&dl=1');
+  }
+  assert.equal(JSON.parse((await call(galleryHandler, { query: { slug: oldSlug } })).payload).photos[0].name, name);
+
+  const created = await save(social, full);
   assert.equal(created.code, 200, created.payload);
-  const { slug, kind, sharedLinks } = JSON.parse(created.payload).galleries[0];
+  const { slug, kind, folder, fullResolutionFolder } = JSON.parse(created.payload).galleries[0];
   assert.equal(kind, 'sessions');
   assert.match(slug, /^sesja-[a-f0-9]+$/);
-  assert.deepEqual(sharedLinks, { social, full });
-  const edited = await save({ social, full }, slug);
+  assert.equal(folder, social);
+  assert.equal(fullResolutionFolder, full);
+
+  const edited = await save(social, full, oldSlug);
   assert.equal(edited.code, 200, edited.payload);
-  assert.equal(registry.galleries.length, 1);
-  assert.equal(registry.galleries[0].slug, slug);
+  assert.equal(registry.galleries.length, 2);
+  assert.equal(registry.galleries[0].slug, oldSlug);
+  assert.equal(registry.galleries[0].sharedLinks, undefined);
 
   const publicGallery = await call(galleryHandler, { query: { slug } });
   assert.equal(publicGallery.code, 200);
-  assert.ok(!publicGallery.payload.includes('rlkey'));
+  assert.ok(!publicGallery.payload.includes('/Galerie'));
   const { gallery, photos } = JSON.parse(publicGallery.payload);
   assert.equal(gallery.fullResolutionAvailable, true);
   assert.deepEqual(gallery.segments, []);
@@ -84,10 +104,10 @@ test('a session uses two shared folders, keeping thumbnails and downloads scoped
   assert.equal(photo.headers['Content-Type'], 'image/jpeg');
   assert.equal((await call(photoHandler, { query: { slug, name: '../inne.jpg' } })).code, 404);
 
-  for (const [source, link] of [['full', full], ['social', social]]) {
-    const download = await call(downloadHandler, { query: { slug, source } });
-    assert.equal(download.code, 302);
-    assert.equal(download.location, link + '&dl=1');
+  for (const [source, totalBytes] of [['full', 900], ['social', 100]]) {
+    const download = await call(downloadHandler, { query: { slug, source, prepare: '1' } });
+    assert.equal(download.code, 200, download.payload);
+    assert.deepEqual(JSON.parse(download.payload), { photoCount: 1, totalBytes });
   }
   assert.equal((await call(favoritesHandler, { query: { slug } })).code, 404);
   assert.equal((await call(adminHandler, { cookie, body: { action: 'set_active', slug, active: false } })).code, 200);
