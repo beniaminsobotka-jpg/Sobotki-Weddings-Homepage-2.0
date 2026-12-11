@@ -99,7 +99,29 @@ const normalizeDropboxPath = (value) => {
   return normalized;
 };
 
+export const normalizeDropboxFolderLink = (value) => {
+  if (typeof value !== 'string' || value.length > 2048) return '';
+  try {
+    const url = new URL(value.trim());
+    if (
+      url.protocol !== 'https:' ||
+      !['dropbox.com', 'www.dropbox.com'].includes(url.host) ||
+      url.username || url.password ||
+      !/^\/(?:scl\/fo|sh)\/[\w-]+(?:\/[\w-]+)?\/?$/.test(url.pathname)
+    ) {
+      return '';
+    }
+    const normalized = new URL(url.pathname.replace(/\/$/, ''), 'https://www.dropbox.com');
+    const key = url.searchParams.get('rlkey');
+    if (key) normalized.searchParams.set('rlkey', key);
+    return normalized.href;
+  } catch {
+    return '';
+  }
+};
+
 export const getGalleryKind = (gallery) => {
+  if (gallery?.kind === 'sessions') return 'sessions';
   if (gallery?.kind === 'weddings') {
     return 'weddings';
   }
@@ -260,6 +282,7 @@ export const resolveGallery = async (rawSlug) => {
       title: registeredGallery.title,
       date: registeredGallery.date || '',
       folder: normalizeDropboxPath(registeredGallery.folder),
+      ...(registeredGallery.sharedLinks ? { sharedLinks: registeredGallery.sharedLinks } : {}),
       ...(registeredGallery.fullResolutionFolder
         ? {
             fullResolutionFolder: normalizeDropboxPath(
@@ -484,6 +507,11 @@ const normalizeRegistry = (payload) => {
     .filter((gallery) => gallery && typeof gallery === 'object')
     .map((gallery) => {
       const folder = normalizeDropboxPath(gallery.folder);
+      const kind = getGalleryKind({ ...gallery, folder });
+      const sharedLinks = kind === 'sessions' ? {
+        social: normalizeDropboxFolderLink(gallery.sharedLinks?.social),
+        full: normalizeDropboxFolderLink(gallery.sharedLinks?.full),
+      } : null;
 
       return {
         slug: validateGallerySlug(gallery.slug),
@@ -494,7 +522,8 @@ const normalizeRegistry = (payload) => {
         fullResolutionFolder: gallery.fullResolutionFolder
           ? normalizeDropboxPath(gallery.fullResolutionFolder)
           : '',
-        kind: getGalleryKind({ ...gallery, folder }),
+        kind,
+        ...(sharedLinks ? { sharedLinks } : {}),
         coverPhoto: String(gallery.coverPhoto || '').trim(),
         segmentLabels: normalizeSegmentLabels(gallery.segmentLabels),
         segmentOrder: normalizeSegmentOrder(gallery.segmentOrder),
@@ -510,7 +539,11 @@ const normalizeRegistry = (payload) => {
         updatedAt: String(gallery.updatedAt || ''),
       };
     })
-    .filter((gallery) => gallery.title && gallery.folder);
+    .filter((gallery) => gallery.title && (
+      gallery.kind === 'sessions'
+        ? gallery.sharedLinks.social && gallery.sharedLinks.full
+        : gallery.folder
+    ));
 
   return {
     version: 1,
@@ -882,8 +915,12 @@ export const validatePhotoName = (rawName) => {
   return name;
 };
 
-export const buildPhotoPath = (gallery, rawName) =>
-  `${gallery.folder}/${validatePhotoName(rawName)}`;
+export const buildPhotoPath = (gallery, rawName) => {
+  if (!gallery.folder) {
+    throw new GalleryError('Pobierz zdjęcia przez link do całego folderu.', 404, 'photo_not_found');
+  }
+  return `${gallery.folder}/${validatePhotoName(rawName)}`;
+};
 
 export const buildFullResolutionPhotoPath = (gallery, rawName) => {
   if (!gallery.fullResolutionFolder) {
@@ -897,9 +934,13 @@ export const buildFullResolutionPhotoPath = (gallery, rawName) => {
   return `${gallery.fullResolutionFolder}/${validatePhotoName(rawName)}`;
 };
 
-const listPhotosInFolder = async (folder, gallery) => {
+export const checkDropboxSharedFolder = (url) =>
+  dropboxRpc('files/list_folder', { path: '', shared_link: { url }, limit: 1 });
+
+const listPhotosInFolder = async (folder, gallery, sharedLink) => {
   let result = await dropboxRpc('files/list_folder', {
     path: folder,
+    ...(sharedLink ? { shared_link: { url: sharedLink } } : {}),
     recursive: false,
     include_deleted: false,
     include_non_downloadable_files: false,
@@ -955,7 +996,7 @@ const listPhotosInFolder = async (folder, gallery) => {
 };
 
 export const listGalleryPhotos = async (gallery) =>
-  listPhotosInFolder(gallery.folder, gallery);
+  listPhotosInFolder(gallery.folder, gallery, gallery.sharedLinks?.social);
 
 export const listGalleryFullResolutionPhotos = async (gallery) => {
   if (!gallery.fullResolutionFolder) {
@@ -997,10 +1038,7 @@ export const getPhotoThumbnail = async (path, requestedSize) => {
     headers: {
       Authorization: `Bearer ${accessToken}`,
       'Dropbox-API-Arg': stringifyDropboxHeader({
-        resource: {
-          '.tag': 'path',
-          path,
-        },
+        resource: typeof path === 'string' ? { '.tag': 'path', path } : path,
         format: 'jpeg',
         size,
         mode: 'bestfit',
@@ -1013,6 +1051,16 @@ export const getPhotoThumbnail = async (path, requestedSize) => {
   }
 
   return dropboxResponse;
+};
+
+export const getGalleryPhotoThumbnail = (gallery, rawName, size) => {
+  if (gallery.sharedLinks?.social) {
+    return getPhotoThumbnail({
+      '.tag': 'link',
+      link: { url: gallery.sharedLinks.social, path: `/${validatePhotoName(rawName)}` },
+    }, size);
+  }
+  return getPhotoThumbnail(buildPhotoPath(gallery, rawName), size);
 };
 
 export const getTemporaryPhotoLink = async (path) => {

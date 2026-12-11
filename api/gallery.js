@@ -51,7 +51,7 @@ export default async function handler(request, response) {
         date: gallery.date,
         kind: gallery.kind || 'portraits',
         photosOnly: gallery.photosOnly === true,
-        fullResolutionAvailable: Boolean(gallery.fullResolutionFolder),
+        fullResolutionAvailable: Boolean(gallery.fullResolutionFolder || gallery.sharedLinks?.full),
         coverPreviewUrl: coverPreviewQuery
           ? `/api/gallery-photo?${coverPreviewQuery.toString()}`
           : '',
@@ -74,10 +74,10 @@ export default async function handler(request, response) {
           previewUrl: `/api/gallery-photo?${query.toString()}&size=preview`,
           thumbnailUrl: `/api/gallery-photo?${query.toString()}`,
           largeUrl: `/api/gallery-photo?${query.toString()}&size=large`,
-          downloadUrl: `/api/gallery-download?${query.toString()}`,
+          downloadUrl: gallery.kind === 'sessions' ? '' : `/api/gallery-download?${query.toString()}`,
         };
       }),
-      refreshAfterMs: gallery.kind === 'weddings' ? 60_000 : 10_000,
+      refreshAfterMs: gallery.kind === 'portraits' ? 10_000 : 60_000,
       generatedAt: new Date().toISOString(),
     });
   } catch (error) {

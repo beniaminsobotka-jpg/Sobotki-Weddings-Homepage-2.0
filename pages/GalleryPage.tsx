@@ -39,12 +39,14 @@ type GallerySegment = {
   photoCount: number;
 };
 
+type GalleryKind = 'portraits' | 'weddings' | 'sessions';
+
 type GalleryData = {
   gallery: {
     slug: string;
     title: string;
     date: string;
-    kind: 'portraits' | 'weddings';
+    kind: GalleryKind;
     photosOnly?: boolean;
     fullResolutionAvailable: boolean;
     coverPreviewUrl: string;
@@ -153,11 +155,11 @@ const GalleryBrand = ({
   kind = 'portraits',
 }: {
   light?: boolean;
-  kind?: 'portraits' | 'weddings';
+  kind?: GalleryKind;
 }) => (
   <Link
-    to={kind === 'weddings' ? '/' : '/portraits'}
-    aria-label={kind === 'weddings' ? 'Sobotki Weddings' : 'Sobotki Portraits'}
+    to={kind === 'portraits' ? '/portraits' : '/'}
+    aria-label={kind === 'sessions' ? 'Sobotki Sesje' : kind === 'weddings' ? 'Sobotki Weddings' : 'Sobotki Portraits'}
     className={`inline-flex flex-col items-center leading-none transition-opacity hover:opacity-75 ${
       light ? 'text-white' : 'text-brand-black'
     }`}
@@ -170,19 +172,19 @@ const GalleryBrand = ({
         light ? 'text-white/70' : 'text-black/48'
       }`}
     >
-      {kind === 'weddings' ? 'weddings' : 'portraits'}
+      {kind === 'sessions' ? 'sesje' : kind}
     </span>
   </Link>
 );
 
-const getWeddingColumnCount = () => {
+const getMasonryColumnCount = () => {
   if (typeof window === 'undefined') return 2;
   if (window.matchMedia('(min-width: 1024px)').matches) return 4;
   if (window.matchMedia('(min-width: 640px)').matches) return 3;
   return 2;
 };
 
-const WeddingMasonry = ({
+const GalleryMasonry = ({
   tiles,
   columnCount,
 }: {
@@ -365,7 +367,7 @@ export const GalleryPage: React.FC = () => {
   const [activeSegmentKey, setActiveSegmentKey] = useState('all');
   const [loadedCoverUrl, setLoadedCoverUrl] = useState('');
   const [coverFocus, setCoverFocus] = useState(DEFAULT_COVER_FOCUS);
-  const [weddingColumnCount, setWeddingColumnCount] = useState(getWeddingColumnCount);
+  const [masonryColumnCount, setMasonryColumnCount] = useState(getMasonryColumnCount);
   const [lightboxHeartBurst, setLightboxHeartBurst] = useState(0);
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef<number | null>(null);
@@ -484,9 +486,8 @@ export const GalleryPage: React.FC = () => {
 
     const displayedTitle = data?.gallery.title || bootstrapGallery?.title;
 
-    const galleryBrand = (data?.gallery.kind || bootstrapGallery?.kind) === 'weddings'
-      ? 'Sobotki Weddings'
-      : 'Sobotki Portraits';
+    const kind = data?.gallery.kind || bootstrapGallery?.kind;
+    const galleryBrand = kind === 'sessions' ? 'Sobotki Sesje' : kind === 'weddings' ? 'Sobotki Weddings' : 'Sobotki Portraits';
 
     document.title = displayedTitle
       ? `${displayedTitle} — galeria ${galleryBrand}`
@@ -506,13 +507,15 @@ export const GalleryPage: React.FC = () => {
   const photos = data?.photos || [];
   const displayedGallery = data?.gallery || bootstrapGallery;
   const isWeddingGallery = displayedGallery?.kind === 'weddings';
+  const isSession = displayedGallery?.kind === 'sessions';
+  const usesMasonry = isWeddingGallery || isSession;
   useEffect(() => {
-    if (!isWeddingGallery) return;
-    const updateColumnCount = () => setWeddingColumnCount(getWeddingColumnCount());
+    if (!usesMasonry) return;
+    const updateColumnCount = () => setMasonryColumnCount(getMasonryColumnCount());
     updateColumnCount();
     window.addEventListener('resize', updateColumnCount);
     return () => window.removeEventListener('resize', updateColumnCount);
-  }, [isWeddingGallery]);
+  }, [usesMasonry]);
 
   const supportsPrintSelection = isWeddingGallery && !displayedGallery?.photosOnly;
   const canFavorite = supportsPrintSelection && coupleUnlocked;
@@ -521,7 +524,7 @@ export const GalleryPage: React.FC = () => {
     isWeddingGallery && activeSegmentKey !== 'all'
       ? photos.filter((photo) => photo.segmentKey === activeSegmentKey)
       : photos;
-  const visiblePhotos = isWeddingGallery
+  const visiblePhotos = usesMasonry
     ? segmentFilteredPhotos.slice(0, visiblePhotoCount)
     : segmentFilteredPhotos;
   const favoritePhotos = useMemo(
@@ -598,7 +601,7 @@ export const GalleryPage: React.FC = () => {
 
     if (
       !trigger ||
-      !isWeddingGallery ||
+      !usesMasonry ||
       showFavoritesOnly ||
       visiblePhotos.length >= segmentFilteredPhotos.length
     ) {
@@ -621,7 +624,7 @@ export const GalleryPage: React.FC = () => {
     observer.observe(trigger);
     return () => observer.disconnect();
   }, [
-    isWeddingGallery,
+    usesMasonry,
     segmentFilteredPhotos.length,
     showFavoritesOnly,
     visiblePhotos.length,
@@ -1109,10 +1112,10 @@ export const GalleryPage: React.FC = () => {
     }
 
     if (photos.length === 0) {
-      return isWeddingGallery ? 'Galeria czeka na zdjęcia' : 'Czekamy na pierwsze zdjęcie';
+      return usesMasonry ? 'Galeria czeka na zdjęcia' : 'Czekamy na pierwsze zdjęcie';
     }
 
-    if (isWeddingGallery) {
+    if (usesMasonry) {
       const modulo100 = photos.length % 100;
       const modulo10 = photos.length % 10;
       const label =
@@ -1134,7 +1137,7 @@ export const GalleryPage: React.FC = () => {
     }
 
     return `${photos.length} portretów w galerii`;
-  }, [data, isWeddingGallery, photos.length]);
+  }, [data, usesMasonry, photos.length]);
   return (
     <div className="min-h-screen bg-[#f3f2ed] text-brand-black">
       <header
@@ -1198,7 +1201,9 @@ export const GalleryPage: React.FC = () => {
             </p>
           )}
           <p className="mx-auto mt-7 max-w-xl font-sans text-sm font-light leading-6 text-white/66 sm:text-base sm:leading-7">
-            {isWeddingGallery
+            {isSession
+              ? 'Obejrzyj zdjęcia z sesji i pobierz wybraną wersję.'
+              : isWeddingGallery
               ? 'Wasza historia w kadrach. Oglądajcie, wybierajcie i pobierajcie zdjęcia z dnia ślubu.'
               : 'Znajdźcie swój kadr. Nowe zdjęcia pojawiają się tutaj automatycznie, chwilę po wykonaniu portretu.'}
           </p>
@@ -1246,6 +1251,23 @@ export const GalleryPage: React.FC = () => {
             </div>}
           </section>
         )}
+        {isSession && displayedGallery?.fullResolutionAvailable && (
+          <div className="mb-8 flex flex-wrap items-center gap-3 border-b border-black/10 px-1 pb-6">
+            <a
+              href={`/api/gallery-full-resolution-download?slug=${encodeURIComponent(slug || '')}`}
+              className="inline-flex min-h-11 items-center gap-2 rounded-full bg-black px-5 font-sans text-[10px] font-bold uppercase tracking-[0.12em] text-white hover:bg-black/85"
+            >
+              <Download size={16} aria-hidden="true" />
+              Pobierz pełną rozdzielczość
+            </a>
+            <a
+              href={`/api/gallery-full-resolution-download?slug=${encodeURIComponent(slug || '')}&source=social`}
+              className="inline-flex min-h-11 items-center rounded-full border border-black/15 px-5 font-sans text-[10px] font-bold uppercase tracking-[0.12em] hover:bg-black/5"
+            >
+              Wersja do social mediów
+            </a>
+          </div>
+        )}
         <div
           className={`mb-7 flex justify-between gap-4 px-1 sm:mb-9 sm:flex-row sm:items-center ${
             isSelectionMode ? 'flex-col items-stretch' : 'items-center'
@@ -1257,7 +1279,7 @@ export const GalleryPage: React.FC = () => {
             </span>
             <div className="min-w-0">
               <p className="truncate font-sans text-[10px] font-bold uppercase tracking-[0.18em] text-black/55 sm:text-xs">
-                {galleryStatus || (isWeddingGallery ? 'Galeria ślubna' : 'Galeria portretów')}
+                {galleryStatus || (isSession ? 'Galeria sesji' : isWeddingGallery ? 'Galeria ślubna' : 'Galeria portretów')}
               </p>
               <p className="mt-0.5 font-sans text-[10px] text-black/35">
                 Odświeżanie automatyczne
@@ -1296,7 +1318,7 @@ export const GalleryPage: React.FC = () => {
                   Anuluj
                 </button>
               </>
-            ) : (
+            ) : !isSession && (
               <button
                 type="button"
                 onClick={() => {
@@ -1436,7 +1458,7 @@ export const GalleryPage: React.FC = () => {
               <Camera size={26} strokeWidth={1.4} aria-hidden="true" />
             </span>
             <h2 className="mt-6 font-serif text-3xl font-black uppercase tracking-[-0.04em]">
-              {isWeddingGallery ? 'Zdjęcia pojawią się tutaj' : 'Pierwszy portret pojawi się za chwilę'}
+              {usesMasonry ? 'Zdjęcia pojawią się tutaj' : 'Pierwszy portret pojawi się za chwilę'}
             </h2>
             <p className="mt-4 font-sans text-sm leading-6 text-black/52">
               Nie musicie nic robić — galeria odświeży się sama.
@@ -1478,7 +1500,7 @@ export const GalleryPage: React.FC = () => {
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.45, delay: Math.min(index * 0.025, 0.35) }}
                     className={`group w-full overflow-hidden bg-black/[0.08] text-left ${
-                      isWeddingGallery ? 'absolute' : 'relative mb-2 inline-block break-inside-avoid align-top sm:mb-4'
+                      usesMasonry ? 'absolute' : 'relative mb-2 inline-block break-inside-avoid align-top sm:mb-4'
                     } ${
                       isSelected ? 'ring-4 ring-black ring-offset-2 ring-offset-[#f3f2ed]' : ''
                     }`}
@@ -1508,7 +1530,7 @@ export const GalleryPage: React.FC = () => {
                         alt={`Zdjęcie ${index + 1}`}
                         eager={index < 6}
                         selected={isSelected}
-                        reserveSpace={isWeddingGallery}
+                        reserveSpace={usesMasonry}
                       />
                       {isSelectionMode && (
                         <span
@@ -1600,8 +1622,8 @@ export const GalleryPage: React.FC = () => {
                       </span>
                     </div>
                   )}
-                  {isWeddingGallery ? (
-                    <WeddingMasonry tiles={tiles} columnCount={weddingColumnCount} />
+                  {usesMasonry ? (
+                    <GalleryMasonry tiles={tiles} columnCount={masonryColumnCount} />
                   ) : (
                     <div className="columns-2 gap-2 sm:columns-3 sm:gap-4 lg:columns-4">
                       {tiles}
@@ -1614,7 +1636,7 @@ export const GalleryPage: React.FC = () => {
         )}
 
         {!showFavoritesOnly &&
-          isWeddingGallery &&
+          usesMasonry &&
           visiblePhotos.length < segmentFilteredPhotos.length && (
           <div
             ref={galleryLoadMoreTrigger}
@@ -1681,7 +1703,7 @@ export const GalleryPage: React.FC = () => {
       <footer className="border-t border-black/[0.08] px-6 py-9 text-center">
         <GalleryBrand light={false} kind={displayedGallery?.kind} />
         <p className="mt-4 font-sans text-[9px] uppercase tracking-[0.2em] text-black/35">
-          {isWeddingGallery ? 'Reportaż ślubny' : 'Portrety tworzone na żywo'}
+          {isSession ? 'Sesje zdjęciowe' : isWeddingGallery ? 'Reportaż ślubny' : 'Portrety tworzone na żywo'}
         </p>
       </footer>
 
@@ -1989,16 +2011,18 @@ export const GalleryPage: React.FC = () => {
                   <span className="hidden sm:inline">Do druku</span>
                 </button>
                 )}
-                <a
-                  href={selectedPhoto.downloadUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-11 items-center gap-2 rounded-full px-3 font-sans text-[10px] font-bold uppercase tracking-[0.15em] text-white/75 transition-colors hover:bg-white/10 hover:text-white sm:px-4"
-                  aria-label="Pobierz zdjęcie w pełnej jakości"
-                >
-                  <Download size={17} aria-hidden="true" />
-                  <span className="hidden sm:inline">Pobierz</span>
-                </a>
+                {selectedPhoto.downloadUrl && (
+                  <a
+                    href={selectedPhoto.downloadUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-full px-3 font-sans text-[10px] font-bold uppercase tracking-[0.15em] text-white/75 transition-colors hover:bg-white/10 hover:text-white sm:px-4"
+                    aria-label="Pobierz zdjęcie w pełnej jakości"
+                  >
+                    <Download size={17} aria-hidden="true" />
+                    <span className="hidden sm:inline">Pobierz</span>
+                  </a>
+                )}
                 <button
                   type="button"
                   onClick={() => setSelectedIndex(null)}

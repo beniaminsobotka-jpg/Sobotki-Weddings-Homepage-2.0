@@ -148,6 +148,7 @@ const AppShell: React.FC<{
                 <Route path="/panel/galerie/best-of" element={<BestOfGalleryPage />} />
                 <Route path="/panel/galerie/portraits" element={<GalleryAdminPage mode="portraits" />} />
                 <Route path="/panel/galerie/weddings" element={<GalleryAdminPage mode="weddings" />} />
+                <Route path="/panel/galerie/sesje" element={<GalleryAdminPage mode="sessions" />} />
                 <Route path="/panel/galerie" element={<GalleryAdminPage mode="chooser" />} />
                 <Route path="*" element={<NotFoundPage />} />
               </Routes>

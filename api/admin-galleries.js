@@ -4,6 +4,8 @@ import { hashSelectionPin } from '../server/gallery-couple-auth.js';
 import { normalizeGalleryVideos } from '../server/gallery-videos.js';
 import {
   buildPhotoPath,
+  checkDropboxSharedFolder,
+  normalizeDropboxFolderLink,
   copyPhotosBatch,
   ensureDropboxFolder,
   GalleryError,
@@ -375,6 +377,53 @@ export default async function handler(request, response) {
         active: body.active === true,
         updatedAt: new Date().toISOString(),
       };
+      await saveGalleryRegistry(registry);
+      return sendJson(response, 200, await getAdminData());
+    }
+
+    if (action === 'save_session') {
+      const originalSlug = normalizeText(body.gallery?.originalSlug, 96).toLowerCase();
+      const existing = registry.galleries.find((gallery) => gallery.slug === originalSlug);
+      if (originalSlug && existing?.kind !== 'sessions') {
+        return sendJson(response, 404, { error: 'Nie znaleziono sesji.' });
+      }
+
+      const social = normalizeDropboxFolderLink(body.gallery?.sharedLinks?.social);
+      const full = normalizeDropboxFolderLink(body.gallery?.sharedLinks?.full);
+      if (!social || !full) {
+        return sendJson(response, 400, { error: 'Wklej dwa linki do udostępnionych folderów Dropboxa.' });
+      }
+      if (new URL(social).pathname === new URL(full).pathname) {
+        return sendJson(response, 400, { error: 'Wersja do social mediów i pełna rozdzielczość muszą być w różnych folderach.' });
+      }
+
+      const folders = [[social, 'do social mediów'], [full, 'w pełnej rozdzielczości']];
+      await Promise.all(folders.map(async ([url, label]) => {
+        try {
+          await checkDropboxSharedFolder(url);
+        } catch (error) {
+          if (error instanceof GalleryError &&
+              ['dropbox_invalid_token', 'dropbox_missing_scope', 'dropbox_not_configured'].includes(error.code)) {
+            throw error;
+          }
+          throw new GalleryError(`Nie można otworzyć folderu ${label}. Sprawdź, czy link do wyświetlania działa dla każdego, kto go ma.`, 400, 'invalid_session_folder');
+        }
+      }));
+
+      const now = new Date().toISOString();
+      if (existing) {
+        existing.sharedLinks = { social, full };
+        existing.updatedAt = now;
+      } else {
+        let slug;
+        do {
+          slug = `sesja-${randomBytes(8).toString('hex')}`;
+        } while (registry.galleries.some((gallery) => gallery.slug === slug || gallery.photosOnlySlug === slug));
+        registry.galleries.push({
+          slug, title: 'Sesja zdjęciowa', kind: 'sessions', sharedLinks: { social, full },
+          active: true, createdAt: now, updatedAt: now,
+        });
+      }
       await saveGalleryRegistry(registry);
       return sendJson(response, 200, await getAdminData());
     }

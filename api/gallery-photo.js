@@ -1,7 +1,7 @@
 import {
   GalleryError,
   buildPhotoPath,
-  getPhotoThumbnail,
+  getGalleryPhotoThumbnail,
   listGalleryPhotos,
   getTemporaryPhotoLink,
   resolveGallery,
@@ -26,7 +26,7 @@ export default async function handler(request, response) {
       const cover = photos.find((photo) => photo.name === gallery.coverPhoto) || photos[0];
       let source = null;
       if (cover) {
-        const thumbnail = await getPhotoThumbnail(buildPhotoPath(gallery, cover.name), 'large');
+        const thumbnail = await getGalleryPhotoThumbnail(gallery, cover.name, 'large');
         if (!thumbnail) throw new GalleryError('Okładka jest chwilowo niedostępna.', 502, 'share_cover_unavailable');
         source = Buffer.from(await thumbnail.arrayBuffer());
       }
@@ -36,23 +36,25 @@ export default async function handler(request, response) {
       response.setHeader('Content-Length', String(output.length));
       return response.status(200).end(request.method === 'HEAD' ? undefined : output);
     }
-    const photoPath = buildPhotoPath(gallery, request.query?.name);
+    const name = request.query?.name;
+    const isSession = gallery.kind === 'sessions';
 
-    if (request.query?.size === 'original') {
+    if (!isSession && request.query?.size === 'original') {
       response.setHeader('Cache-Control', 'public, max-age=0, s-maxage=7200');
-      return response.redirect(302, await getTemporaryPhotoLink(photoPath));
+      return response.redirect(302, await getTemporaryPhotoLink(buildPhotoPath(gallery, name)));
     }
 
     const requestedSize =
-      request.query?.size === 'large'
+      ['large', 'original'].includes(request.query?.size)
         ? 'large'
         : request.query?.size === 'preview'
           ? 'preview'
           : 'small';
-    const thumbnail = await getPhotoThumbnail(photoPath, requestedSize);
+    const thumbnail = await getGalleryPhotoThumbnail(gallery, name, requestedSize);
 
     if (!thumbnail) {
-      const fallbackLink = await getTemporaryPhotoLink(photoPath);
+      if (isSession) throw new GalleryError('Nie udało się wczytać podglądu zdjęcia.', 404, 'photo_not_found');
+      const fallbackLink = await getTemporaryPhotoLink(buildPhotoPath(gallery, name));
       response.setHeader('Cache-Control', 'public, max-age=0, s-maxage=7200');
       return response.redirect(302, fallbackLink);
     }
@@ -61,7 +63,7 @@ export default async function handler(request, response) {
     response.setHeader('Content-Type', 'image/jpeg');
     response.setHeader(
       'Cache-Control',
-      'public, max-age=31536000, s-maxage=31536000, immutable'
+      isSession ? 'private, max-age=300' : 'public, max-age=31536000, s-maxage=31536000, immutable'
     );
     response.setHeader('Content-Length', String(imageBuffer.byteLength));
     return response.status(200).end(request.method === 'HEAD' ? undefined : imageBuffer);

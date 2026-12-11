@@ -37,6 +37,15 @@ export default async function handler(request, response) {
     }
     const social = request.query?.source === 'social';
 
+    if (gallery.kind === 'sessions') {
+      const shareUrl = social ? gallery.sharedLinks?.social : gallery.sharedLinks?.full;
+      if (!shareUrl) return sendJson(response, 404, { error: 'Nie ustawiono linku do pobrania.' });
+      const downloadUrl = new URL(shareUrl);
+      downloadUrl.searchParams.set('dl', '1');
+      response.setHeader('Cache-Control', 'private, no-store');
+      return response.redirect(302, downloadUrl.href);
+    }
+
     if (!social && !gallery.fullResolutionFolder) {
       throw new GalleryError(
         'Pełna rozdzielczość nie jest jeszcze dostępna dla tej galerii.',

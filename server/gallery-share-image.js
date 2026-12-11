@@ -22,7 +22,7 @@ export const createGalleryShareImage = async (source, gallery) => {
   const gradient = Buffer.from('<svg width="1200" height="630"><defs><linearGradient id="g" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".12"/><stop offset=".4" stop-color="#000" stop-opacity=".08"/><stop offset="1" stop-color="#000" stop-opacity=".92"/></linearGradient></defs><rect width="1200" height="630" fill="url(#g)"/></svg>');
   const layers = await Promise.all([
     textLayer('SOBOTKI', 34, 38, 'Segment A Key Bold', titleFont),
-    textLayer(gallery.kind === 'weddings' ? 'weddings' : 'portraits', 78, 24, 'Instrument Serif Italic', detailFont),
+    textLayer(gallery.kind === 'sessions' ? 'sesje' : gallery.kind === 'weddings' ? 'weddings' : 'portraits', 78, 24, 'Instrument Serif Italic', detailFont),
     textLayer(String(gallery.title).toLocaleUpperCase('pl-PL'), 420, 82, 'Segment A Key Bold', titleFont),
     textLayer(gallery.date || 'Wasza galeria zdjęć', 524, 30, 'Instrument Serif Italic', detailFont),
   ]);

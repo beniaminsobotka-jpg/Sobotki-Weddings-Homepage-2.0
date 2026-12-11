@@ -93,9 +93,10 @@ export default async function handler(request, response) {
     const sharePhoto = selectedCoverPhoto || photos[0] || null;
     const galleryUrl = `${PUBLIC_ORIGIN}/galeria/${encodeURIComponent(gallery.slug)}`;
     const isWeddingGallery = gallery.kind === 'weddings';
-    const brandName = isWeddingGallery ? 'Sobotki Weddings' : 'Sobotki Portraits';
+    const isSession = gallery.kind === 'sessions';
+    const brandName = isSession ? 'Sobotki Sesje' : isWeddingGallery ? 'Sobotki Weddings' : 'Sobotki Portraits';
     const title = `${gallery.title} — galeria zdjęć | ${brandName}`;
-    const description = `${gallery.date ? `${gallery.date} · ` : ''}${isWeddingGallery
+    const description = `${gallery.date ? `${gallery.date} · ` : ''}${isSession ? 'Zdjęcia z sesji i pliki do pobrania.' : isWeddingGallery
       ? 'To był dobry dzień. Rozgośćcie się i zobaczcie całą galerię zdjęć.'
       : 'Wasze portrety są tutaj. Oglądajcie i pobierajcie swoje ulubione kadry.'}`;
     const imageVersion = createHash('sha256').update(JSON.stringify([
@@ -149,7 +150,7 @@ export default async function handler(request, response) {
       date: gallery.date,
       kind: gallery.kind || 'portraits',
       photosOnly: gallery.photosOnly === true,
-      fullResolutionAvailable: Boolean(gallery.fullResolutionFolder),
+      fullResolutionAvailable: Boolean(gallery.fullResolutionFolder || gallery.sharedLinks?.full),
       coverPreviewUrl,
       coverUrl,
       segments: getGallerySegments(photos, gallery),
