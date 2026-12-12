@@ -21,6 +21,7 @@ export default defineConfig({
         kontakt: new URL('./kontakt/index.html', import.meta.url).pathname,
         portraits: new URL('./portraits/index.html', import.meta.url).pathname,
         portraitsWedding: new URL('./portraits/wedding/index.html', import.meta.url).pathname,
+        portraitsOffer: new URL('./portraits-oferta-link/index.html', import.meta.url).pathname,
         portraitsEvent: new URL('./portraits/event/index.html', import.meta.url).pathname,
         portraitsStationary: new URL('./portraits/stationary/index.html', import.meta.url).pathname,
       },

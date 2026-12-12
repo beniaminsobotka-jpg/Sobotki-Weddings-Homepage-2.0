@@ -17,6 +17,7 @@ export type SeoPageKey =
   | 'portfolio'
   | 'portraits'
   | 'portraitsWedding'
+  | 'portraitsOffer'
   | 'portraitsEvent'
   | 'portraitsStationary'
   | 'contact'
@@ -63,6 +64,14 @@ export const seoPages: Record<SeoPageKey, PageSeo> = {
       'Fotostacja ślubna Sobotki Portraits to mobilne studio portretowe z natychmiastowym wydrukiem i galerią online. Elegancka atrakcja weselna premium.',
     image: '/uploads/2026/03/Portraits_Wybrane_www_2.jpg',
     ogType: 'website',
+  },
+  portraitsOffer: {
+    path: '/portraits-oferta-link',
+    title: 'Oferta fotostacji ślubnej | Sobotki Portraits',
+    description: 'Otwórzcie ofertę dopasowaną do Waszego wesela lub zobaczcie, jak działa fotostacja Sobotki Portraits.',
+    image: '/media/portraits-best-of/098.webp',
+    ogType: 'website',
+    robots: 'noindex,follow',
   },
   portraitsEvent: {
     path: '/portraits/event',

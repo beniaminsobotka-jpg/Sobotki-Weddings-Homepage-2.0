@@ -16,6 +16,8 @@ const PortfolioPage = lazy(async () => ({ default: (await import('./pages/Portfo
 const PortraitsPage = lazy(async () => ({ default: (await import('./pages/PortraitsPage')).PortraitsPage }));
 const PortraitsEventPage = lazy(async () => ({ default: (await import('./pages/PortraitsEventPage')).PortraitsEventPage }));
 const PortraitsWeddingPage = lazy(async () => ({ default: (await import('./pages/PortraitsWeddingPage')).PortraitsWeddingPage }));
+const PortraitsOfferPage = lazy(() => import('./pages/PortraitsOfferPage'));
+const isPortraitsOffer = (path: string) => /^\/portraits-oferta-link\/?$/i.test(path);
 const PortraitsStationaryPage = lazy(async () => ({ default: (await import('./pages/PortraitsStationaryPage')).PortraitsStationaryPage }));
 const ContactPage = lazy(async () => ({ default: (await import('./pages/ContactPage')).ContactPage }));
 const EditorialHomepage = lazy(async () => ({ default: (await import('./pages/EditorialHomepage')).EditorialHomepage }));
@@ -63,7 +65,7 @@ const AppShell: React.FC<{
   const location = useLocation();
   const isGalleryRoute = location.pathname.startsWith('/galeria/') || location.pathname.startsWith('/best-of/');
   const isGalleryAdminRoute = location.pathname.startsWith('/panel/');
-  const isStandaloneRoute = isGalleryRoute || isGalleryAdminRoute;
+  const isStandaloneRoute = isGalleryRoute || isGalleryAdminRoute || isPortraitsOffer(location.pathname);
   const isPortraitsRoute = location.pathname.startsWith('/portraits');
   const showLiquidBackground =
     !isStandaloneRoute &&
@@ -141,6 +143,7 @@ const AppShell: React.FC<{
                 <Route path="/portraits" element={<PortraitsPage />} />
                 <Route path="/portraits/event" element={<PortraitsEventPage />} />
                 <Route path="/portraits/wedding" element={<PortraitsWeddingPage />} />
+                <Route path="/portraits-oferta-link" element={<PortraitsOfferPage />} />
                 <Route path="/portraits/stationary" element={<PortraitsStationaryPage />} />
                 <Route path="/editorial-home" element={<EditorialHomepage />} />
                 <Route path="/galeria/:slug" element={<GalleryPage />} />
@@ -168,6 +171,7 @@ const App: React.FC = () => {
     }
 
     if (
+      isPortraitsOffer(window.location.pathname) ||
       window.location.pathname.startsWith('/galeria/') ||
       window.location.pathname.startsWith('/best-of/') ||
       window.location.pathname.startsWith('/panel/')
