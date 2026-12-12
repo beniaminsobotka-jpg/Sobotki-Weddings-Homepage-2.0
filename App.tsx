@@ -69,6 +69,7 @@ const AppShell: React.FC<{
   const isPortraitsRoute = location.pathname.startsWith('/portraits');
   const showLiquidBackground =
     !isStandaloneRoute &&
+    !/^\/portraits\/wedding\/?$/i.test(location.pathname) &&
     (isPortraitsRoute || ['/', '/kontakt'].includes(location.pathname));
 
   useEffect(() => {

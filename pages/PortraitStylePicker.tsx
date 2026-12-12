@@ -47,7 +47,11 @@ const slotOf = (frame: number, offset: number, drag: number) => {
 };
 
 /** Three-way style switcher with a fan of example portraits you can spin with a finger. */
-export function PortraitStylePicker() {
+export function PortraitStylePicker({ glass }: { glass?: {
+    Tabs: typeof import('../components/liquid-glass/glass-tabs').GlassTabs;
+    Button: typeof import('../components/liquid-glass/glass-button').GlassButton;
+} }) {
+    const Arrow = glass?.Button ?? 'button';
     const [active, setActive] = useState(0);
     const [offset, setOffset] = useState(START_OFFSET);
     const [drag, setDrag] = useState(0);
@@ -176,7 +180,19 @@ export function PortraitStylePicker() {
                 </h2>
             </header>
 
-            <div
+            {glass ? (
+                <div className="flex justify-center">
+                    <glass.Tabs
+                        aria-label="Styl fotostacji"
+                        value={style.key}
+                        onValueChange={key => select(styles.findIndex(item => item.key === key))}
+                        size="lg"
+                        highlightClassName="bg-[#ff0000]"
+                        className="border border-white/10 bg-white/[0.06] p-1.5"
+                        options={styles.map(item => ({ value: item.key, label: item.label }))}
+                    />
+                </div>
+            ) : <div
                 className="style-picker__seg"
                 role="tablist"
                 aria-label="Styl fotostacji"
@@ -199,9 +215,10 @@ export function PortraitStylePicker() {
                         {item.label}
                     </button>
                 ))}
-            </div>
+            </div>}
 
-            <div className="style-picker__panel" id="style-picker-panel" role="tabpanel" aria-labelledby={`style-tab-${style.key}`}>
+            <div className="style-picker__panel" id="style-picker-panel" role={glass ? 'group' : 'tabpanel'}
+                aria-labelledby={glass ? 'style-picker-title' : `style-tab-${style.key}`}>
                 <div
                     className="style-picker__stage"
                     tabIndex={0}
@@ -246,18 +263,18 @@ export function PortraitStylePicker() {
                         <h3 className="font-serif font-black uppercase">{style.title}</h3>
                         <p>{style.text}</p>
                     </div>
-                    <div className="style-picker__nav">
-                        <button type="button" onClick={() => select(active - 1)} aria-label={`Poprzedni styl: ${styles[(active + 2) % 3].label}`}>
+                    <div className={glass ? 'pw-style-nav' : 'style-picker__nav'}>
+                        <Arrow type="button" onClick={() => select(active - 1)} aria-label={`Poprzedni styl: ${styles[(active + 2) % 3].label}`}>
                             <ChevronLeft size={18} aria-hidden="true" />
-                        </button>
+                        </Arrow>
                         <div className="style-picker__dots" aria-hidden="true">
                             {styles.map((item, index) => (
                                 <span key={item.key} data-active={index === active} />
                             ))}
                         </div>
-                        <button type="button" onClick={() => select(active + 1)} aria-label={`Następny styl: ${styles[(active + 1) % 3].label}`}>
+                        <Arrow type="button" onClick={() => select(active + 1)} aria-label={`Następny styl: ${styles[(active + 1) % 3].label}`}>
                             <ChevronRight size={18} aria-hidden="true" />
-                        </button>
+                        </Arrow>
                     </div>
                     <p className="style-picker__hint" aria-hidden="true">Przesuń zdjęcia palcem, aby je obrócić</p>
                 </div>
